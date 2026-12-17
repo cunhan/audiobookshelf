@@ -286,6 +286,13 @@ module.exports.getFilePathItemFromFileUpdate = (fileUpdate) => {
   }
 }
 
+// Axios clears its own `timeout` as soon as the response headers are received,
+// so it does not protect the body stream. A stalled connection (bad network,
+// server that stops sending data) would leave the returned promise pending
+// forever and block callers such as the metadata matching task.
+// This watchdog aborts a download when no data arrives for this long.
+const DOWNLOAD_INACTIVITY_TIMEOUT_MS = 30000
+
 /**
  * Download file from web to local file system
  * Uses SSRF filter to prevent internal URLs
@@ -293,11 +300,64 @@ module.exports.getFilePathItemFromFileUpdate = (fileUpdate) => {
  * @param {string} url
  * @param {string} filepath path to download the file to
  * @param {Function} [contentTypeFilter] validate content type before writing
+ * @param {number} [inactivityTimeoutMs] abort when no data is received for this long
  * @returns {Promise}
  */
-module.exports.downloadFile = (url, filepath, contentTypeFilter = null) => {
-  return new Promise(async (resolve, reject) => {
+module.exports.downloadFile = (url, filepath, contentTypeFilter = null, inactivityTimeoutMs = DOWNLOAD_INACTIVITY_TIMEOUT_MS) => {
+  return new Promise((resolve, reject) => {
     Logger.debug(`[fileUtils] Downloading file to ${filepath}`)
+
+    let request = null
+    let responseStream = null
+    let writer = null
+    let watchdog = null
+    let settled = false
+
+    const clearWatchdog = () => {
+      if (watchdog) {
+        clearTimeout(watchdog)
+        watchdog = null
+      }
+    }
+
+    // Settle the promise only once, tear down the connection and remove any
+    // partially written file so a failed download cannot block its caller.
+    const fail = (err) => {
+      if (settled) return
+      settled = true
+      clearWatchdog()
+
+      try { responseStream?.destroy() } catch (e) { /* ignore */ }
+      try { request?.destroy() } catch (e) { /* ignore */ }
+
+      const finish = () => {
+        Logger.error(`[fileUtils] Failed to download file "${filepath}"`, err)
+        reject(err)
+      }
+
+      // Only remove the file if this download actually started writing to it.
+      // Wait for "close" first: unlinking while the stream's async open() is
+      // still in flight would let it recreate an empty partial file.
+      if (writer) {
+        writer.once('close', () => {
+          fs.unlink(filepath)
+            .catch(() => {}) // Ignore if the file no longer exists
+            .then(finish, finish)
+        })
+        try { writer.destroy() } catch (e) { finish() }
+      } else {
+        finish()
+      }
+    }
+
+    // Restart a countdown on every chunk; it only expires when the transfer stalls
+    const resetWatchdog = () => {
+      clearWatchdog()
+      watchdog = setTimeout(() => {
+        fail(new Error(`Download timed out - no data received for ${inactivityTimeoutMs}ms from "${url}"`))
+      }, inactivityTimeoutMs)
+    }
+
     axios({
       url,
       method: 'GET',
@@ -305,25 +365,34 @@ module.exports.downloadFile = (url, filepath, contentTypeFilter = null) => {
       headers: {
         'User-Agent': 'audiobookshelf (+https://audiobookshelf.org)'
       },
-      timeout: 30000,
+      timeout: inactivityTimeoutMs,
       httpAgent: global.DisableSsrfRequestFilter?.(url) ? null : ssrfFilter(url),
       httpsAgent: global.DisableSsrfRequestFilter?.(url) ? null : ssrfFilter(url)
     })
       .then((response) => {
-        // Validate content type
-        if (contentTypeFilter && !contentTypeFilter?.(response.headers?.['content-type'])) {
-          return reject(new Error(`Invalid content type "${response.headers?.['content-type'] || ''}"`))
+        if (settled) return
+
+        // Keep a handle on the request so a stalled download can be aborted
+        request = response.request
+
+        // Validate content type before writing anything
+        if (contentTypeFilter && !contentTypeFilter(response.headers?.['content-type'])) {
+          fail(new Error(`Invalid content type "${response.headers?.['content-type'] || ''}"`))
+          return
         }
 
+        // Watch the body stream for stalls, errors and aborts
+        responseStream = response.data
         const totalSize = parseInt(response.headers['content-length'], 10)
         let downloadedSize = 0
 
-        // Write to filepath
-        const writer = fs.createWriteStream(filepath)
-        response.data.pipe(writer)
+        writer = fs.createWriteStream(filepath)
+
+        resetWatchdog()
 
         let lastProgress = 0
-        response.data.on('data', (chunk) => {
+        responseStream.on('data', (chunk) => {
+          resetWatchdog()
           downloadedSize += chunk.length
           const progress = totalSize ? Math.round((downloadedSize / totalSize) * 100) : 0
           if (progress >= lastProgress + 5) {
@@ -332,13 +401,20 @@ module.exports.downloadFile = (url, filepath, contentTypeFilter = null) => {
           }
         })
 
-        writer.on('finish', resolve)
-        writer.on('error', reject)
+        responseStream.on('error', fail)
+        responseStream.on('aborted', () => fail(new Error(`Download aborted from "${url}"`)))
+
+        writer.on('error', fail)
+        writer.on('finish', () => {
+          if (settled) return
+          settled = true
+          clearWatchdog()
+          resolve()
+        })
+
+        responseStream.pipe(writer)
       })
-      .catch((err) => {
-        Logger.error(`[fileUtils] Failed to download file "${filepath}"`, err)
-        reject(err)
-      })
+      .catch(fail)
   })
 }
 
