@@ -387,19 +387,17 @@ class BookFinder {
    * @returns {Promise<Object[]>}
    */
   async search(libraryItem, provider, title, author, isbn, asin, options = {}) {
-    // Extract the ASIN from the end of the audiobook filename (just before
-    // the extension) when no ASIN was supplied. Guard for cover-only searches
-    // that call this without a libraryItem.
-    // ASIN sits immediately before the ".ext" suffix: strip ext length + the dot.
+    // Extract the ASIN from the audiobook filename (the 10-char token right
+    // before the extension). Use a regex anchored to the extension instead of
+    // slicing by metadata.ext.length, because ext may be stored with or without
+    // the leading dot (".m4b" vs "m4b") and files may be .strm/.mp3/etc.
+    // Guard for cover-only searches that call this without a libraryItem.
     const firstLibraryFile = libraryItem?.dataValues?.libraryFiles?.[0]
-    const extLength = firstLibraryFile?.metadata?.ext?.length
-    if (extLength && libraryItem?.relPath) {
-      const suffixLength = extLength + 1 // +1 for the leading dot of ".m4b"
-      const asinCandidate = libraryItem.relPath.slice(-10 - suffixLength, -suffixLength)
-      if (isValidASIN(asinCandidate)) {
-        asin = asinCandidate
-        Logger.debug(`Find asin:${asin} from relpath.`)
-      }
+    const filename = firstLibraryFile?.metadata?.filename || libraryItem?.relPath?.split(/[\\/]/).pop()
+    const asinMatch = filename?.match(/([A-Z0-9]{10})\.[^.\\/]+$/)
+    if (asinMatch && isValidASIN(asinMatch[1])) {
+      asin = asinMatch[1]
+      Logger.debug(`Find asin:${asin} from filename.`)
     }
     
     let books = []
