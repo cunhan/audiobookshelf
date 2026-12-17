@@ -203,8 +203,8 @@ class BookFinder {
    * @param {string} asin
    * @returns {Promise<Object[]>}
    */
-  async getAudibleASINMetaResults(asin) {
-    const books = await this.audibleAsinMeta.search(null, null, asin, this.#providerResponseTimeout)
+  async getAudibleASINMetaResults(title, asin) {
+    const books = await this.audibleAsinMeta.search(title, null, asin, this.#providerResponseTimeout)
     if (this.verbose) Logger.debug(`AudibleASINMeta Book Search Results: ${books.length || 0}`)
     return books || []
   }
@@ -611,7 +611,7 @@ class BookFinder {
     if (provider === 'google') {
       books = await this.getGoogleBooksResults(title, author)
     } else if (provider === 'audibleasinmeta') {
-      books = await this.getAudibleASINMetaResults(asin)
+      books = await this.getAudibleASINMetaResults(title, asin)
     } else if (provider.startsWith('audible')) {
       books = await this.getAudibleResults(title, author, asin, provider)
     } else if (provider === 'itunes') {

@@ -171,8 +171,10 @@ class AudibleASINMeta {
   }
 
   /**
-   * BookFinder provider entry point. Only an explicit ASIN can be resolved;
-   * title/author are intentionally ignored.
+   * BookFinder provider entry point. Resolves strictly by ASIN; author is ignored.
+   * The ASIN may arrive explicitly, or as the title when the scanner could not
+   * parse one from the filename/path (matching the original Audible behaviour
+   * of treating an ASIN-shaped title as an ASIN).
    *
    * @param {string} title
    * @param {string} author
@@ -181,8 +183,13 @@ class AudibleASINMeta {
    * @returns {Promise<Object[]>}
    */
   async search(title, author, asin, timeout = this.#responseTimeout) {
-    if (!asin || !isValidASIN(asin)) return []
-    const item = await this.asinSearch(asin, timeout)
+    let lookupAsin = asin
+    if (!isValidASIN(lookupAsin) && isValidASIN(title?.toUpperCase())) {
+      lookupAsin = title.toUpperCase()
+      Logger.debug(`[AudibleASINMeta] Using ASIN from title: ${lookupAsin}`)
+    }
+    if (!isValidASIN(lookupAsin)) return []
+    const item = await this.asinSearch(lookupAsin, timeout)
     return item ? [this.cleanResult(item)] : []
   }
 }
