@@ -5,6 +5,7 @@ const iTunes = require('../providers/iTunes')
 const Audnexus = require('../providers/Audnexus')
 const FantLab = require('../providers/FantLab')
 const AudiobookCovers = require('../providers/AudiobookCovers')
+const AudibleASINMeta = require('../providers/AudibleASINMeta')
 const CustomProviderAdapter = require('../providers/CustomProviderAdapter')
 const Logger = require('../Logger')
 const { levenshteinDistance, levenshteinSimilarity, escapeRegExp, isValidASIN } = require('../utils/index')
@@ -21,9 +22,10 @@ class BookFinder {
     this.audnexus = new Audnexus()
     this.fantLab = new FantLab()
     this.audiobookCovers = new AudiobookCovers()
+    this.audibleAsinMeta = new AudibleASINMeta()
     this.customProviderAdapter = new CustomProviderAdapter()
 
-    this.providers = ['google', 'itunes', 'openlibrary', 'fantlab', 'audiobookcovers', 'audible', 'audible.ca', 'audible.uk', 'audible.au', 'audible.fr', 'audible.de', 'audible.jp', 'audible.it', 'audible.in', 'audible.es']
+    this.providers = ['google', 'itunes', 'openlibrary', 'fantlab', 'audiobookcovers', 'audibleasinmeta', 'audible', 'audible.ca', 'audible.uk', 'audible.au', 'audible.fr', 'audible.de', 'audible.jp', 'audible.it', 'audible.in', 'audible.es']
 
     this.verbose = false
   }
@@ -192,6 +194,19 @@ class BookFinder {
     if (this.verbose) Logger.debug(`Audible Book Search Results: ${books.length || 0}`)
     if (!books) return []
     return books
+  }
+
+  /**
+   * Resolve a book by ASIN against the local metadata directory.
+   * No title/author search is performed - the scanner extracts the ASIN from
+   * the audiobook filename/path and passes it through.
+   * @param {string} asin
+   * @returns {Promise<Object[]>}
+   */
+  async getAudibleASINMetaResults(asin) {
+    const books = await this.audibleAsinMeta.search(null, null, asin, this.#providerResponseTimeout)
+    if (this.verbose) Logger.debug(`AudibleASINMeta Book Search Results: ${books.length || 0}`)
+    return books || []
   }
 
   /**
@@ -372,11 +387,19 @@ class BookFinder {
    * @returns {Promise<Object[]>}
    */
   async search(libraryItem, provider, title, author, isbn, asin, options = {}) {
-    // Logger.debug(libraryItem)
-    let pos = libraryItem.dataValues.libraryFiles[0].metadata.ext.length
-    if (isValidASIN(libraryItem.relPath.slice(-10-pos, -pos))){
-      asin = libraryItem.relPath.slice(-10-pos, -pos)
-      Logger.debug(`Find asin:${asin} from relpath.`)
+    // Extract the ASIN from the end of the audiobook filename (just before
+    // the extension) when no ASIN was supplied. Guard for cover-only searches
+    // that call this without a libraryItem.
+    // ASIN sits immediately before the ".ext" suffix: strip ext length + the dot.
+    const firstLibraryFile = libraryItem?.dataValues?.libraryFiles?.[0]
+    const extLength = firstLibraryFile?.metadata?.ext?.length
+    if (extLength && libraryItem?.relPath) {
+      const suffixLength = extLength + 1 // +1 for the leading dot of ".m4b"
+      const asinCandidate = libraryItem.relPath.slice(-10 - suffixLength, -suffixLength)
+      if (isValidASIN(asinCandidate)) {
+        asin = asinCandidate
+        Logger.debug(`Find asin:${asin} from relpath.`)
+      }
     }
     
     let books = []
@@ -398,7 +421,9 @@ class BookFinder {
     let actualAuthorQuery = author
     books = await this.runSearch(actualTitleQuery, actualAuthorQuery, provider, asin, maxTitleDistance, maxAuthorDistance)
 
-    if (!books.length && maxFuzzySearches > 0) {
+    // AudibleASINMeta resolves strictly by ASIN - fuzzy title/author variations
+    // would only re-request the same ASIN, so skip them.
+    if (!books.length && maxFuzzySearches > 0 && provider !== 'audibleasinmeta') {
       // Normalize title and author
       title = title.trim().toLowerCase()
       author = author?.trim().toLowerCase() || ''
@@ -430,7 +455,9 @@ class BookFinder {
     }
 
     if (books.length) {
-      const isAudibleProvider = provider.startsWith('audible')
+      // AudibleASINMeta returns the same audnex-shaped records as the Audible provider,
+      // so it uses the same confidence scoring and duration-based ordering.
+      const isAudibleProvider = provider.startsWith('audible') || provider === 'audibleasinmeta'
       const libraryItemDurationMinutes = libraryItem?.media?.duration ? libraryItem.media.duration / 60 : null
 
       books.forEach((book) => {
@@ -583,6 +610,8 @@ class BookFinder {
 
     if (provider === 'google') {
       books = await this.getGoogleBooksResults(title, author)
+    } else if (provider === 'audibleasinmeta') {
+      books = await this.getAudibleASINMetaResults(asin)
     } else if (provider.startsWith('audible')) {
       books = await this.getAudibleResults(title, author, asin, provider)
     } else if (provider === 'itunes') {

@@ -53,6 +53,10 @@ export const state = () => ({
       value: 'audible.es'
     },
     {
+      text: 'AudibleASINMeta',
+      value: 'audibleasinmeta'
+    },
+    {
       text: 'FantLab.ru',
       value: 'fantlab'
     }

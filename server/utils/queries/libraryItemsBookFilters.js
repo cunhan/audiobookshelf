@@ -1052,9 +1052,20 @@ module.exports = {
 
     const matchTitle = textSearchQuery.matchExpression('book.title')
     const matchSubtitle = textSearchQuery.matchExpression('book.subtitle')
+    const matchJsonValue = textSearchQuery.matchExpression('json_each.value')
+    const matchName = textSearchQuery.matchExpression('name')
+
+    // Every lookup below is independent of the others. Start them all before
+    // awaiting any so they are queued together instead of one full scan
+    // waiting on the previous one's result mapping to finish.
+    const jsonReplacements = {
+      libraryId: library.id,
+      limit,
+      offset
+    }
 
     // Search title, subtitle, asin, isbn
-    const books = await Database.bookModel.findAll({
+    const booksPromise = Database.bookModel.findAll({
       where: [
         {
           [Sequelize.Op.or]: [
@@ -1103,85 +1114,26 @@ module.exports = {
       offset
     })
 
-    const itemMatches = []
-
-    for (const book of books) {
-      const libraryItem = book.libraryItem
-      delete book.libraryItem
-
-      book.series = book.bookSeries.map((bs) => {
-        const series = bs.series
-        delete bs.series
-        series.bookSeries = bs
-        return series
-      })
-      delete book.bookSeries
-
-      book.authors = book.bookAuthors.map((ba) => ba.author)
-      delete book.bookAuthors
-
-      libraryItem.media = book
-      itemMatches.push({
-        libraryItem: libraryItem.toOldJSONExpanded()
-      })
-    }
-
-    const matchJsonValue = textSearchQuery.matchExpression('json_each.value')
-
     // Search narrators
-    const narratorMatches = []
-    const [narratorResults] = await Database.sequelize.query(`SELECT value, count(*) AS numBooks FROM books b, libraryItems li, json_each(b.narrators) WHERE json_valid(b.narrators) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value LIMIT :limit OFFSET :offset;`, {
-      replacements: {
-        libraryId: library.id,
-        limit,
-        offset
-      },
+    const narratorResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numBooks FROM books b, libraryItems li, json_each(b.narrators) WHERE json_valid(b.narrators) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value LIMIT :limit OFFSET :offset;`, {
+      replacements: jsonReplacements,
       raw: true
     })
-    for (const row of narratorResults) {
-      narratorMatches.push({
-        name: row.value,
-        numBooks: row.numBooks
-      })
-    }
 
     // Search tags
-    const tagMatches = []
-    const [tagResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.tags) WHERE json_valid(b.tags) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC LIMIT :limit OFFSET :offset;`, {
-      replacements: {
-        libraryId: library.id,
-        limit,
-        offset
-      },
+    const tagResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.tags) WHERE json_valid(b.tags) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC LIMIT :limit OFFSET :offset;`, {
+      replacements: jsonReplacements,
       raw: true
     })
-    for (const row of tagResults) {
-      tagMatches.push({
-        name: row.value,
-        numItems: row.numItems
-      })
-    }
 
     // Search genres
-    const genreMatches = []
-    const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.genres) WHERE json_valid(b.genres) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC LIMIT :limit OFFSET :offset;`, {
-      replacements: {
-        libraryId: library.id,
-        limit,
-        offset
-      },
+    const genreResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.genres) WHERE json_valid(b.genres) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC LIMIT :limit OFFSET :offset;`, {
+      replacements: jsonReplacements,
       raw: true
     })
-    for (const row of genreResults) {
-      genreMatches.push({
-        name: row.value,
-        numItems: row.numItems
-      })
-    }
 
     // Search series
-    const matchName = textSearchQuery.matchExpression('name')
-    const allSeries = await Database.seriesModel.findAll({
+    const allSeriesPromise = Database.seriesModel.findAll({
       where: {
         [Sequelize.Op.and]: [
           Sequelize.literal(matchName),
@@ -1207,6 +1159,62 @@ module.exports = {
       limit,
       offset
     })
+
+    // Search authors
+    const authorMatchesPromise = authorFilters.search(library.id, textSearchQuery, limit, offset)
+
+    const [books, narratorResult, tagResult, genreResult, allSeries, authorMatches] = await Promise.all([booksPromise, narratorResultsPromise, tagResultsPromise, genreResultsPromise, allSeriesPromise, authorMatchesPromise])
+
+    const itemMatches = []
+
+    for (const book of books) {
+      const libraryItem = book.libraryItem
+      delete book.libraryItem
+
+      book.series = book.bookSeries.map((bs) => {
+        const series = bs.series
+        delete bs.series
+        series.bookSeries = bs
+        return series
+      })
+      delete book.bookSeries
+
+      book.authors = book.bookAuthors.map((ba) => ba.author)
+      delete book.bookAuthors
+
+      libraryItem.media = book
+      itemMatches.push({
+        libraryItem: libraryItem.toOldJSONExpanded()
+      })
+    }
+
+    const narratorMatches = []
+    const [narratorResults] = narratorResult
+    for (const row of narratorResults) {
+      narratorMatches.push({
+        name: row.value,
+        numBooks: row.numBooks
+      })
+    }
+
+    const tagMatches = []
+    const [tagResults] = tagResult
+    for (const row of tagResults) {
+      tagMatches.push({
+        name: row.value,
+        numItems: row.numItems
+      })
+    }
+
+    const genreMatches = []
+    const [genreResults] = genreResult
+    for (const row of genreResults) {
+      genreMatches.push({
+        name: row.value,
+        numItems: row.numItems
+      })
+    }
+
     const seriesMatches = []
     for (const series of allSeries) {
       const books = series.bookSeries.map((bs) => {
@@ -1223,9 +1231,6 @@ module.exports = {
         })
       }
     }
-
-    // Search authors
-    const authorMatches = await authorFilters.search(library.id, textSearchQuery, limit, offset)
 
     return {
       book: itemMatches,
