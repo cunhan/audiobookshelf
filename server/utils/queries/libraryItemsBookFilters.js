@@ -2,6 +2,7 @@ const Sequelize = require('sequelize')
 const Database = require('../../Database')
 const Logger = require('../../Logger')
 const authorFilters = require('./authorFilters')
+const { getSqlDialect } = require('./sqlDialect')
 
 const ShareManager = require('../../managers/ShareManager')
 const { profile } = require('../profiler')
@@ -15,6 +16,7 @@ module.exports = {
    * @returns {{ bookWhere:Sequelize.WhereOptions, replacements:object }}
    */
   getUserPermissionBookWhereQuery(user) {
+    const d = getSqlDialect()
     const bookWhere = []
     const replacements = {}
     if (!user) return { bookWhere, replacements }
@@ -26,11 +28,12 @@ module.exports = {
     }
     if (!user.permissions?.accessAllTags && user.permissions?.itemTagsSelected?.length) {
       replacements['userTagsSelected'] = user.permissions.itemTagsSelected
+      const tagCountExpr = d.jsonValueCountSubquery(d.ref('tags'), `${d.jsonEachValue()} IN (:userTagsSelected)`)
       if (user.permissions.selectedTagsNotAccessible) {
-        bookWhere.push(Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), 0))
+        bookWhere.push(Sequelize.where(Sequelize.literal(tagCountExpr), 0))
       } else {
         bookWhere.push(
-          Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), {
+          Sequelize.where(Sequelize.literal(tagCountExpr), {
             [Sequelize.Op.gte]: 1
           })
         )
@@ -103,6 +106,7 @@ module.exports = {
   getMediaGroupQuery(group, value) {
     if (!group) return { mediaWhere: {}, replacements: {} }
 
+    const d = getSqlDialect()
     let mediaWhere = {}
     const replacements = {}
 
@@ -160,7 +164,7 @@ module.exports = {
       } else if (value === 'ebook-in-progress') {
         // Filters for ebook only
         mediaWhere = [
-          Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('audioFiles')), 0),
+          Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('audioFiles'))), 0),
           {
             '$mediaProgresses.ebookProgress$': {
               [Sequelize.Op.gt]: 0
@@ -173,7 +177,7 @@ module.exports = {
       } else if (value === 'ebook-finished') {
         // Filters for ebook only
         mediaWhere = [
-          Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('audioFiles')), 0),
+          Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('audioFiles'))), 0),
           {
             '$mediaProgresses.isFinished$': true,
             ebookFile: {
@@ -189,7 +193,8 @@ module.exports = {
     } else if (group === 'explicit') {
       mediaWhere['explicit'] = true
     } else if (['genres', 'tags', 'narrators'].includes(group)) {
-      mediaWhere[group] = Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(${group}) WHERE json_valid(${group}) AND json_each.value = :filterValue)`), {
+      const groupColumn = d.ref(group)
+      mediaWhere[group] = Sequelize.where(Sequelize.literal(d.jsonValueCountSubquery(groupColumn, `${d.jsonEachValue()} = :filterValue`)), {
         [Sequelize.Op.gte]: 1
       })
       replacements.filterValue = value
@@ -199,13 +204,13 @@ module.exports = {
       mediaWhere['language'] = value
     } else if (group === 'tracks') {
       if (value === 'none') {
-        mediaWhere = Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('audioFiles')), 0)
+        mediaWhere = Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('audioFiles'))), 0)
       } else if (value === 'multi') {
-        mediaWhere = Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('audioFiles')), {
+        mediaWhere = Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('audioFiles'))), {
           [Sequelize.Op.gt]: 1
         })
       } else {
-        mediaWhere = Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('audioFiles')), 1)
+        mediaWhere = Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('audioFiles'))), 1)
       }
     } else if (group === 'ebooks') {
       if (value === 'ebook') {
@@ -226,7 +231,7 @@ module.exports = {
         }
       } else if (['genres', 'tags', 'narrators', 'chapters'].includes(value)) {
         mediaWhere[value] = {
-          [Sequelize.Op.or]: [null, Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col(value)), 0)]
+          [Sequelize.Op.or]: [null, Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref(value))), 0)]
         }
       } else if (value === 'authors') {
         mediaWhere['$authors.id$'] = null
@@ -236,7 +241,7 @@ module.exports = {
     } else if (group === 'publishedDecades') {
       const startYear = parseInt(value)
       const endYear = parseInt(value, 10) + 9
-      mediaWhere = Sequelize.where(Sequelize.literal('CAST(`book`.`publishedYear` AS INTEGER)'), {
+      mediaWhere = Sequelize.where(Sequelize.literal(d.castInteger(d.ref('book.publishedYear', { quoteSqlite: true }))), {
         [Sequelize.Op.between]: [startYear, endYear]
       })
     }
@@ -252,48 +257,49 @@ module.exports = {
    * @returns {Sequelize.order}
    */
   getOrder(sortBy, sortDesc, collapseseries) {
+    const d = getSqlDialect()
     const dir = sortDesc ? 'DESC' : 'ASC'
 
     const getTitleOrder = () => {
       if (global.ServerSettings.sortingIgnorePrefix) {
-        return [Sequelize.literal('`libraryItem`.`titleIgnorePrefix` COLLATE NOCASE'), dir]
+        return [Sequelize.literal(d.nocase(d.ref('libraryItem.titleIgnorePrefix', { quoteSqlite: true }))), dir]
       } else {
-        return [Sequelize.literal('`libraryItem`.`title` COLLATE NOCASE'), dir]
+        return [Sequelize.literal(d.nocase(d.ref('libraryItem.title', { quoteSqlite: true }))), dir]
       }
     }
 
     if (sortBy === 'addedAt') {
-      return [[Sequelize.literal('libraryItem.createdAt'), dir]]
+      return [[Sequelize.literal(d.ref('libraryItem.createdAt')), dir]]
     } else if (sortBy === 'size') {
-      return [[Sequelize.literal('libraryItem.size'), dir]]
+      return [[Sequelize.literal(d.ref('libraryItem.size')), dir]]
     } else if (sortBy === 'birthtimeMs') {
-      return [[Sequelize.literal('libraryItem.birthtime'), dir]]
+      return [[Sequelize.literal(d.ref('libraryItem.birthtime')), dir]]
     } else if (sortBy === 'mtimeMs') {
-      return [[Sequelize.literal('libraryItem.mtime'), dir]]
+      return [[Sequelize.literal(d.ref('libraryItem.mtime')), dir]]
     } else if (sortBy === 'media.duration') {
       return [['duration', dir]]
     } else if (sortBy === 'media.metadata.publishedYear') {
-      return [[Sequelize.literal(`CAST(\`book\`.\`publishedYear\` AS INTEGER)`), dir]]
+      return [[Sequelize.literal(d.castInteger(d.ref('book.publishedYear', { quoteSqlite: true }))), dir]]
     } else if (sortBy === 'media.metadata.authorNameLF') {
       // Sort by author name last first, secondary sort by title
-      return [[Sequelize.literal('`libraryItem`.`authorNamesLastFirst` COLLATE NOCASE'), dir], getTitleOrder()]
+      return [[Sequelize.literal(d.nocase(d.ref('libraryItem.authorNamesLastFirst', { quoteSqlite: true }))), dir], getTitleOrder()]
     } else if (sortBy === 'media.metadata.authorName') {
       // Sort by author name first last, secondary sort by title
-      return [[Sequelize.literal('`libraryItem`.`authorNamesFirstLast` COLLATE NOCASE'), dir], getTitleOrder()]
+      return [[Sequelize.literal(d.nocase(d.ref('libraryItem.authorNamesFirstLast', { quoteSqlite: true }))), dir], getTitleOrder()]
     } else if (sortBy === 'media.metadata.title') {
       if (collapseseries) {
-        return [[Sequelize.literal('display_title COLLATE NOCASE'), dir]]
+        return [[Sequelize.literal(d.nocase(d.ref('display_title'))), dir]]
       }
       return [getTitleOrder()]
     } else if (sortBy === 'sequence') {
       const nullDir = sortDesc ? 'DESC NULLS FIRST' : 'ASC NULLS LAST'
-      return [[Sequelize.literal(`CAST(\`series.bookSeries.sequence\` AS FLOAT) ${nullDir}`)]]
+      return [[Sequelize.literal(d.orderByNumericAlias('series.bookSeries.sequence', 'series->bookSeries.sequence', nullDir))]]
     } else if (sortBy === 'progress') {
-      return [[Sequelize.literal(`mediaProgresses.updatedAt ${dir} NULLS LAST`)]]
+      return [[Sequelize.literal(`${d.ref('mediaProgresses.updatedAt')} ${dir} NULLS LAST`)]]
     } else if (sortBy === 'progress.createdAt') {
-      return [[Sequelize.literal(`mediaProgresses.createdAt ${dir} NULLS LAST`)]]
+      return [[Sequelize.literal(`${d.ref('mediaProgresses.createdAt')} ${dir} NULLS LAST`)]]
     } else if (sortBy === 'progress.finishedAt') {
-      return [[Sequelize.literal(`mediaProgresses.finishedAt ${dir} NULLS LAST`)]]
+      return [[Sequelize.literal(`${d.ref('mediaProgresses.finishedAt')} ${dir} NULLS LAST`)]]
     } else if (sortBy === 'random') {
       return [Database.sequelize.random()]
     }
@@ -310,8 +316,9 @@ module.exports = {
    * @returns {object} { booksToExclude, bookSeriesToInclude }
    */
   async getCollapseSeriesBooksToExclude(bookFindOptions, seriesWhere) {
+    const d = getSqlDialect()
     const allSeries = await Database.seriesModel.findAll({
-      attributes: ['id', 'name', [Sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 'numBooks']],
+      attributes: ['id', 'name', [Sequelize.literal(`(SELECT count(*) FROM ${d.table('bookSeries')} bs WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')})`), 'numBooks']],
       distinct: true,
       subQuery: false,
       where: seriesWhere,
@@ -326,7 +333,7 @@ module.exports = {
           required: true
         }
       ],
-      order: [Sequelize.literal('CAST(`books.bookSeries.sequence` AS FLOAT) ASC NULLS LAST')]
+      order: [Sequelize.literal(d.orderByNumericAlias('books.bookSeries.sequence', 'books->bookSeries.sequence'))]
     })
     const bookSeriesToInclude = []
     const booksToInclude = []
@@ -396,6 +403,7 @@ module.exports = {
    * @returns {{ libraryItems: import('../../models/LibraryItem')[], count: number }}
    */
   async getFilteredLibraryItems(libraryId, user, filterGroup, filterValue, sortBy, sortDesc, collapseseries, include, limit, offset, isHomePage = false) {
+    const d = getSqlDialect()
     // TODO: Handle collapse sub-series
     if (filterGroup === 'series' && collapseseries) {
       collapseseries = false
@@ -434,7 +442,7 @@ module.exports = {
       separate: true
     }
 
-    const sortOrder = this.getOrder(sortBy, sortDesc, collapseseries)
+    const sortOrder = this.getOrder(sortBy, sortDesc, collapseseries) // mutable: collapsed-series title sort may be replaced below
 
     const libraryItemIncludes = []
     const bookIncludes = []
@@ -455,13 +463,9 @@ module.exports = {
       })
     } else if (filterGroup === 'ebooks' && filterValue === 'supplementary') {
       // TODO: Temp workaround for filtering supplementary ebook
-      libraryItemWhere['libraryFiles'] = {
-        [Sequelize.Op.substring]: `"isSupplementary":true`
-      }
+      libraryItemWhere[Sequelize.Op.and] = Sequelize.literal(d.jsonTextLike(d.ref('libraryFiles'), '%"isSupplementary":true%'))
     } else if (filterGroup === 'ebooks' && filterValue === 'no-supplementary') {
-      libraryItemWhere['libraryFiles'] = {
-        [Sequelize.Op.notLike]: Sequelize.literal(`\'%"isSupplementary":true%\'`)
-      }
+      libraryItemWhere[Sequelize.Op.and] = Sequelize.literal(d.jsonTextLike(d.ref('libraryFiles'), '%"isSupplementary":true%', true))
     } else if (filterGroup === 'missing' && filterValue === 'authors') {
       authorInclude = {
         model: Database.authorModel,
@@ -502,7 +506,7 @@ module.exports = {
       })
       if (sortBy !== 'sequence') {
         // Secondary sort by sequence
-        sortOrder.push([Sequelize.literal('CAST(`series.bookSeries.sequence` AS FLOAT) ASC NULLS LAST')])
+        sortOrder.push([Sequelize.literal(d.orderByNumericAlias('series.bookSeries.sequence', 'series->bookSeries.sequence'))])
       }
     } else if (filterGroup === 'issues') {
       libraryItemWhere[Sequelize.Op.or] = [
@@ -594,10 +598,17 @@ module.exports = {
 
       // When collapsing series and sorting by title then use the series name instead of the book title
       //  for this set an attribute "display_title" to use in sorting
-      if (global.ServerSettings.sortingIgnorePrefix) {
-        bookAttributes.include.push([Sequelize.literal(`IFNULL((SELECT s.nameIgnorePrefix FROM bookSeries AS bs, series AS s WHERE bs.seriesId = s.id AND bs.bookId = book.id AND bs.id IN (${bookSeriesToInclude.map((v) => `"${v.id}"`).join(', ')})), \`libraryItem\`.\`titleIgnorePrefix\`)`), 'display_title'])
-      } else {
-        bookAttributes.include.push([Sequelize.literal(`IFNULL((SELECT s.name FROM bookSeries AS bs, series AS s WHERE bs.seriesId = s.id AND bs.bookId = book.id AND bs.id IN (${bookSeriesToInclude.map((v) => `"${v.id}"`).join(', ')})), \`libraryItem\`.\`title\`)`), 'display_title'])
+      const seriesNameCol = global.ServerSettings.sortingIgnorePrefix ? 's.nameIgnorePrefix' : 's.name'
+      const fallbackTitleCol = global.ServerSettings.sortingIgnorePrefix ? 'libraryItem.titleIgnorePrefix' : 'libraryItem.title'
+      const seriesIds = bookSeriesToInclude.map((v) => d.str(v.id)).join(', ')
+      const displayTitleExpr = d.ifnull(
+        `(SELECT ${d.ref(seriesNameCol)} FROM ${d.table('bookSeries')} AS ${d.tableAlias('bs')}, ${d.table('series')} AS ${d.tableAlias('s')} WHERE ${d.ref('bs.seriesId')} = ${d.ref('s.id')} AND ${d.ref('bs.bookId')} = ${d.ref('book.id')} AND ${d.ref('bs.id')} IN (${seriesIds}))`,
+        d.ref(fallbackTitleCol, { quoteSqlite: true })
+      )
+      bookAttributes.include.push([Sequelize.literal(displayTitleExpr), 'display_title'])
+      // PG cannot reference a SELECT-list alias inside ORDER BY LOWER(...); repeat the expression
+      if (d.isPostgres && sortBy === 'media.metadata.title') {
+        sortOrder[0] = [Sequelize.literal(d.nocase(displayTitleExpr)), sortDesc ? 'DESC' : 'ASC']
       }
     }
 
@@ -701,6 +712,7 @@ module.exports = {
    * @returns {Promise<{ libraryItems:import('../../models/LibraryItem')[], count:number }>}
    */
   async getContinueSeriesLibraryItems(library, user, include, limit, offset) {
+    const d = getSqlDialect()
     const libraryId = library.id
     const libraryItemIncludes = []
     if (include.includes('rssfeed')) {
@@ -715,14 +727,18 @@ module.exports = {
     const userPermissionBookWhere = this.getUserPermissionBookWhereQuery(user)
     bookWhere.push(...userPermissionBookWhere.bookWhere)
 
-    let includeAttributes = [[Sequelize.literal('(SELECT max(mp.updatedAt) FROM bookSeries bs, mediaProgresses mp WHERE mp.mediaItemId = bs.bookId AND mp.userId = :userId AND bs.seriesId = series.id)'), 'recent_progress']]
-    let booksNotFinishedQuery = `SELECT count(*) FROM bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = bs.bookId AND mp.userId = :userId WHERE bs.seriesId = series.id AND (mp.isFinished = 0 OR mp.isFinished IS NULL)`
+    const bs = `${d.table('bookSeries')} bs`
+    const mp = `${d.table('mediaProgresses')} mp`
+    const finishedTrue = d.bool(1)
+    const finishedFalse = d.bool(0)
+    let includeAttributes = [[Sequelize.literal(`(SELECT max(${d.ref('mp.updatedAt')}) FROM ${bs}, ${mp} WHERE ${d.ref('mp.mediaItemId')} = ${d.ref('bs.bookId')} AND ${d.ref('mp.userId')} = :userId AND ${d.ref('bs.seriesId')} = ${d.ref('series.id')})`), 'recent_progress']]
+    let booksNotFinishedQuery = `SELECT count(*) FROM ${bs} LEFT OUTER JOIN ${mp} ON ${d.ref('mp.mediaItemId')} = ${d.ref('bs.bookId')} AND ${d.ref('mp.userId')} = :userId WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')} AND (${d.ref('mp.isFinished')} = ${finishedFalse} OR ${d.ref('mp.isFinished')} IS NULL)`
 
     if (library.settings.onlyShowLaterBooksInContinueSeries) {
-      const maxSequenceQuery = `(SELECT CAST(max(bs.sequence) as FLOAT) FROM bookSeries bs, mediaProgresses mp WHERE mp.mediaItemId = bs.bookId AND mp.isFinished = 1 AND mp.userId = :userId AND bs.seriesId = series.id)`
+      const maxSequenceQuery = `(SELECT ${d.castFloat(`max(${d.ref('bs.sequence')})`)} FROM ${bs}, ${mp} WHERE ${d.ref('mp.mediaItemId')} = ${d.ref('bs.bookId')} AND ${d.ref('mp.isFinished')} = ${finishedTrue} AND ${d.ref('mp.userId')} = :userId AND ${d.ref('bs.seriesId')} = ${d.ref('series.id')})`
       includeAttributes.push([Sequelize.literal(`${maxSequenceQuery}`), 'maxSequence'])
 
-      booksNotFinishedQuery = booksNotFinishedQuery + ` AND CAST(bs.sequence as FLOAT) > ${maxSequenceQuery}`
+      booksNotFinishedQuery = booksNotFinishedQuery + ` AND ${d.castFloat(d.ref('bs.sequence'))} > ${maxSequenceQuery}`
     }
 
     const { rows: series, count } = await Database.seriesModel.findAndCountAll({
@@ -735,7 +751,7 @@ module.exports = {
         },
         // TODO: Simplify queries
         // Has at least 1 book finished
-        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM mediaProgresses mp, bookSeries bs WHERE bs.seriesId = series.id AND mp.mediaItemId = bs.bookId AND mp.userId = :userId AND mp.isFinished = 1)`), {
+        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM ${mp}, ${bs} WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')} AND ${d.ref('mp.mediaItemId')} = ${d.ref('bs.bookId')} AND ${d.ref('mp.userId')} = :userId AND ${d.ref('mp.isFinished')} = ${finishedTrue})`), {
           [Sequelize.Op.gte]: 1
         }),
         // Has at least 1 book not finished (that has a sequence number higher than the highest already read, if library config is toggled)
@@ -743,7 +759,7 @@ module.exports = {
           [Sequelize.Op.gte]: 1
         }),
         // Has no books in progress
-        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM mediaProgresses mp, bookSeries bs WHERE mp.mediaItemId = bs.bookId AND mp.userId = :userId AND bs.seriesId = series.id AND mp.isFinished = 0 AND mp.currentTime > 0)`), 0)
+        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM ${mp}, ${bs} WHERE ${d.ref('mp.mediaItemId')} = ${d.ref('bs.bookId')} AND ${d.ref('mp.userId')} = :userId AND ${d.ref('bs.seriesId')} = ${d.ref('series.id')} AND ${d.ref('mp.isFinished')} = ${finishedFalse} AND ${d.ref('mp.currentTime')} > 0)`), 0)
       ],
       attributes: {
         include: includeAttributes
@@ -757,10 +773,10 @@ module.exports = {
         attributes: ['bookId', 'sequence'],
         separate: true,
         subQuery: false,
-        order: [[Sequelize.literal('CAST(sequence AS FLOAT) ASC NULLS LAST')]],
+        order: [[Sequelize.literal(`${d.castFloat(d.ident('sequence'))} ASC NULLS LAST`)]],
         where: {
           '$book.mediaProgresses.isFinished$': {
-            [Sequelize.Op.or]: [null, 0]
+            [Sequelize.Op.or]: [null, d.boolValue(0)]
           }
         },
         include: {
@@ -846,6 +862,7 @@ module.exports = {
    * @returns {Promise<{ libraryItems: import('../../models/LibraryItem')[], count: number }>}
    */
   async getDiscoverLibraryItems(libraryId, user, include, limit) {
+    const d = getSqlDialect()
     const userPermissionBookWhere = this.getUserPermissionBookWhereQuery(user)
 
     // Step 1: Get the first book of every series that hasnt been started yet
@@ -854,7 +871,7 @@ module.exports = {
         {
           libraryId
         },
-        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = bs.bookId WHERE bs.seriesId = series.id AND mp.userId = :userId AND (mp.isFinished = 1 OR mp.currentTime > 0))`), 0)
+        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM ${d.table('bookSeries')} bs LEFT OUTER JOIN ${d.table('mediaProgresses')} mp ON ${d.ref('mp.mediaItemId')} = ${d.ref('bs.bookId')} WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')} AND ${d.ref('mp.userId')} = :userId AND (${d.ref('mp.isFinished')} = ${d.bool(1)} OR ${d.ref('mp.currentTime')} > 0))`), 0)
       ],
       replacements: {
         userId: user.id,
@@ -870,7 +887,7 @@ module.exports = {
           model: Database.bookModel,
           where: userPermissionBookWhere.bookWhere
         },
-        order: [[Sequelize.literal('CAST(sequence AS FLOAT) ASC NULLS LAST')]],
+        order: [[Sequelize.literal(`${d.castFloat(d.ident('sequence'))} ASC NULLS LAST`)]],
         limit: 1
       },
       subQuery: false,
@@ -893,13 +910,13 @@ module.exports = {
       where: [
         {
           '$mediaProgresses.isFinished$': {
-            [Sequelize.Op.or]: [null, 0]
+            [Sequelize.Op.or]: [null, d.boolValue(0)]
           },
           '$mediaProgresses.currentTime$': {
             [Sequelize.Op.or]: [null, 0]
           },
           [Sequelize.Op.or]: [
-            Sequelize.where(Sequelize.literal(`(SELECT COUNT(*) FROM bookSeries bs where bs.bookId = book.id)`), 0),
+            Sequelize.where(Sequelize.literal(`(SELECT COUNT(*) FROM ${d.table('bookSeries')} bs where ${d.ref('bs.bookId')} = ${d.ref('book.id')})`), 0),
             {
               id: {
                 [Sequelize.Op.in]: booksFromSeriesToInclude
@@ -1046,14 +1063,23 @@ module.exports = {
    * @returns {{book:object[], narrators:object[], authors:object[], tags:object[], series:object[]}}
    */
   async search(user, library, query, limit, offset) {
+    const d = getSqlDialect()
     const userPermissionBookWhere = this.getUserPermissionBookWhereQuery(user)
 
     const textSearchQuery = await Database.createTextSearchQuery(query)
 
-    const matchTitle = textSearchQuery.matchExpression('book.title')
-    const matchSubtitle = textSearchQuery.matchExpression('book.subtitle')
-    const matchJsonValue = textSearchQuery.matchExpression('json_each.value')
-    const matchName = textSearchQuery.matchExpression('name')
+    const matchTitle = d.adaptMatchExpression(textSearchQuery.matchExpression(d.ref('book.title')))
+    const matchSubtitle = d.adaptMatchExpression(textSearchQuery.matchExpression(d.ref('book.subtitle')))
+    const matchJsonValue = d.adaptMatchExpression(textSearchQuery.matchExpression(d.jsonEachValue()))
+    const matchName = d.adaptMatchExpression(textSearchQuery.matchExpression('name'))
+
+    const buildJsonSearchSql = (column, alias, orderBy = '') =>
+      d.buildJsonValueCountQuery({
+        column: d.ref(`b.${column}`),
+        alias,
+        matchExpression: matchJsonValue,
+        orderBy
+      })
 
     // Every lookup below is independent of the others. Start them all before
     // awaiting any so they are queued together instead of one full scan
@@ -1115,19 +1141,19 @@ module.exports = {
     })
 
     // Search narrators
-    const narratorResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numBooks FROM books b, libraryItems li, json_each(b.narrators) WHERE json_valid(b.narrators) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value LIMIT :limit OFFSET :offset;`, {
+    const narratorResultsPromise = Database.sequelize.query(`${buildJsonSearchSql('narrators', 'numBooks')} LIMIT :limit OFFSET :offset;`, {
       replacements: jsonReplacements,
       raw: true
     })
 
     // Search tags
-    const tagResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.tags) WHERE json_valid(b.tags) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC LIMIT :limit OFFSET :offset;`, {
+    const tagResultsPromise = Database.sequelize.query(`${buildJsonSearchSql('tags', 'numItems', d.orderByAlias('numItems', 'DESC'))} LIMIT :limit OFFSET :offset;`, {
       replacements: jsonReplacements,
       raw: true
     })
 
     // Search genres
-    const genreResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.genres) WHERE json_valid(b.genres) AND ${matchJsonValue} AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC LIMIT :limit OFFSET :offset;`, {
+    const genreResultsPromise = Database.sequelize.query(`${buildJsonSearchSql('genres', 'numItems', d.orderByAlias('numItems', 'DESC'))} LIMIT :limit OFFSET :offset;`, {
       replacements: jsonReplacements,
       raw: true
     })
@@ -1248,8 +1274,13 @@ module.exports = {
    * @returns {{genre:string, count:number}[]}
    */
   async getGenresWithCount(libraryId) {
+    const d = getSqlDialect()
     const genres = []
-    const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.genres) WHERE json_valid(b.genres) AND b.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC;`, {
+    const [genreResults] = await Database.sequelize.query(`${d.buildJsonValueCountQuery({
+      column: d.ref('b.genres'),
+      alias: 'numItems',
+      orderBy: d.orderByAlias('numItems', 'DESC')
+    })};`, {
       replacements: {
         libraryId
       },
@@ -1270,16 +1301,17 @@ module.exports = {
    * @returns {Promise<{ totalSize:number, totalDuration:number, numAudioFiles:number, totalItems:number}>}
    */
   async getBookLibraryStats(libraryId) {
-    const [statResults] = await Database.sequelize.query(`SELECT SUM(li.size) AS totalSize, SUM(b.duration) AS totalDuration, SUM(json_array_length(b.audioFiles)) AS numAudioFiles, COUNT(*) AS totalItems FROM libraryItems li, books b WHERE b.id = li.mediaId AND li.libraryId = :libraryId;`, {
+    const d = getSqlDialect()
+    const [statResults] = await Database.sequelize.query(`SELECT SUM(${d.ref('li.size')}) AS ${d.alias('totalSize')}, SUM(${d.ref('b.duration')}) AS ${d.alias('totalDuration')}, SUM(${d.jsonArrayLength(d.ref('b.audioFiles'))}) AS ${d.alias('numAudioFiles')}, COUNT(*) AS ${d.alias('totalItems')} FROM ${d.table('libraryItems')} li, ${d.table('books')} b WHERE ${d.ref('b.id')} = ${d.ref('li.mediaId')} AND ${d.ref('li.libraryId')} = :libraryId;`, {
       replacements: {
         libraryId
       }
     })
     return {
-      totalSize: statResults?.[0]?.totalSize || 0,
-      totalDuration: statResults?.[0]?.totalDuration || 0,
-      numAudioFiles: statResults?.[0]?.numAudioFiles || 0,
-      totalItems: statResults?.[0]?.totalItems || 0
+      totalSize: Number(statResults?.[0]?.totalSize || 0),
+      totalDuration: Number(statResults?.[0]?.totalDuration || 0),
+      numAudioFiles: Number(statResults?.[0]?.numAudioFiles || 0),
+      totalItems: Number(statResults?.[0]?.totalItems || 0)
     }
   },
 

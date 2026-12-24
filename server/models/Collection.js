@@ -1,4 +1,5 @@
 const { DataTypes, Model, Sequelize } = require('sequelize')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 
 class Collection extends Model {
   constructor(values, options) {
@@ -208,7 +209,7 @@ class Collection extends Model {
           }
         }
       ],
-      order: [Sequelize.literal('`collectionBook.order` ASC')]
+      order: [Sequelize.literal(`${getSqlDialect().ref('collectionBook.order', { quoteSqlite: true })} ASC`)]
     })
   }
 

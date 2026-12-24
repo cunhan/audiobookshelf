@@ -2,6 +2,7 @@ const Sequelize = require('sequelize')
 const Database = require('../../Database')
 const PlaybackSession = require('../../models/PlaybackSession')
 const fsExtra = require('../../libs/fsExtra')
+const { getSqlDialect } = require('./sqlDialect')
 
 module.exports = {
   /**
@@ -145,7 +146,8 @@ module.exports = {
       .slice(0, 3)
 
     // Stats for total books, size and duration for everything added this year or earlier
-    const [totalStatResultsRow] = await Database.sequelize.query(`SELECT SUM(li.size) AS totalSize, SUM(b.duration) AS totalDuration, COUNT(*) AS totalItems FROM libraryItems li, books b WHERE b.id = li.mediaId AND li.mediaType = 'book' AND li.createdAt < ":nextYear-01-01";`, {
+    const d = getSqlDialect()
+    const [totalStatResultsRow] = await Database.sequelize.query(`SELECT SUM(${d.ref('li.size')}) AS ${d.alias('totalSize')}, SUM(${d.ref('b.duration')}) AS ${d.alias('totalDuration')}, COUNT(*) AS ${d.alias('totalItems')} FROM ${d.table('libraryItems')} li, ${d.table('books')} b WHERE ${d.ref('b.id')} = ${d.ref('li.mediaId')} AND ${d.ref('li.mediaType')} = 'book' AND ${d.ref('li.createdAt')} < ${d.str(':nextYear-01-01')};`, {
       replacements: {
         nextYear: year + 1
       }
@@ -159,10 +161,10 @@ module.exports = {
       totalBooksAddedSize,
       totalBooksAddedDuration: Math.round(totalBooksAddedDuration),
       booksAddedWithCovers: booksWithCovers,
-      totalBooksSize: totalStatResults?.totalSize || 0,
-      totalBooksDuration: totalStatResults?.totalDuration || 0,
+      totalBooksSize: Number(totalStatResults?.totalSize || 0),
+      totalBooksDuration: Number(totalStatResults?.totalDuration || 0),
       totalListeningTime,
-      numBooks: totalStatResults?.totalItems || 0,
+      numBooks: Number(totalStatResults?.totalItems || 0),
       topAuthors,
       topNarrators,
       topGenres
@@ -179,22 +181,27 @@ module.exports = {
    * @returns {Promise<{books: SizeObject, podcasts: SizeObject, total: SizeObject}}>}
    */
   async getTotalSize() {
-    const [mediaTypeStats] = await Database.sequelize.query(`SELECT li.mediaType, SUM(li.size) AS totalSize, COUNT(*) AS numItems FROM libraryItems li group by li.mediaType;`)
+    const d = getSqlDialect()
+    const [mediaTypeStats] = await Database.sequelize.query(`SELECT ${d.ref('li.mediaType')}, SUM(${d.ref('li.size')}) AS ${d.alias('totalSize')}, COUNT(*) AS ${d.alias('numItems')} FROM ${d.table('libraryItems')} li group by ${d.ref('li.mediaType')};`)
     const bookStats = mediaTypeStats.find((m) => m.mediaType === 'book')
     const podcastStats = mediaTypeStats.find((m) => m.mediaType === 'podcast')
+    const bookTotalSize = Number(bookStats?.totalSize || 0)
+    const podcastTotalSize = Number(podcastStats?.totalSize || 0)
+    const bookNumItems = Number(bookStats?.numItems || 0)
+    const podcastNumItems = Number(podcastStats?.numItems || 0)
 
     return {
       books: {
-        totalSize: bookStats?.totalSize || 0,
-        numItems: bookStats?.numItems || 0
+        totalSize: bookTotalSize,
+        numItems: bookNumItems
       },
       podcasts: {
-        totalSize: podcastStats?.totalSize || 0,
-        numItems: podcastStats?.numItems || 0
+        totalSize: podcastTotalSize,
+        numItems: podcastNumItems
       },
       total: {
-        totalSize: (bookStats?.totalSize || 0) + (podcastStats?.totalSize || 0),
-        numItems: (bookStats?.numItems || 0) + (podcastStats?.numItems || 0)
+        totalSize: bookTotalSize + podcastTotalSize,
+        numItems: bookNumItems + podcastNumItems
       }
     }
   },
@@ -205,8 +212,9 @@ module.exports = {
    * @returns {Promise<{numBookAudioFiles: number, numPodcastAudioFiles: number, numAudioFiles: number}>}
    */
   async getNumAudioFiles() {
-    const [numBookAudioFilesRow] = await Database.sequelize.query(`SELECT SUM(json_array_length(b.audioFiles)) AS numAudioFiles FROM books b;`)
-    const numBookAudioFiles = numBookAudioFilesRow[0]?.numAudioFiles || 0
+    const d = getSqlDialect()
+    const [numBookAudioFilesRow] = await Database.sequelize.query(`SELECT SUM(${d.jsonArrayLength(d.ref('b.audioFiles'))}) AS ${d.alias('numAudioFiles')} FROM ${d.table('books')} b;`)
+    const numBookAudioFiles = Number(numBookAudioFilesRow[0]?.numAudioFiles || 0)
     const numPodcastAudioFiles = await Database.podcastEpisodeModel.count()
     return {
       numBookAudioFiles,

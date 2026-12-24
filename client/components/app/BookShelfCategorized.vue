@@ -309,6 +309,28 @@ export default {
         this.removeItemsFromContinueListeningReading(mediaProgressToHide, 'continue-reading')
       }
     },
+    userItemProgressUpdated(payload) {
+      if (this.search || !payload || !payload.data) return
+      const progress = payload.data
+      const libraryItemId = progress.libraryItemId
+      if (!libraryItemId) return
+      const continueShelfIds = ['continue-listening', 'continue-reading']
+      const listenAgainShelfIds = ['listen-again', 'read-again']
+      const isOnContinueShelf = this.shelves.some((shelf) => continueShelfIds.includes(shelf.id) && shelf.entities.some((ent) => ent.id === libraryItemId))
+      const isOnListenAgainShelf = this.shelves.some((shelf) => listenAgainShelfIds.includes(shelf.id) && shelf.entities.some((ent) => ent.id === libraryItemId))
+      // Only refetch when the shelves need to change (item started/finished/hidden), not on every periodic sync
+      let needsRefresh = false
+      if (progress.isFinished) {
+        needsRefresh = !isOnListenAgainShelf
+      } else if (progress.hideFromContinueListening) {
+        needsRefresh = isOnContinueShelf
+      } else {
+        needsRefresh = !isOnContinueShelf
+      }
+      if (needsRefresh) {
+        this.fetchCategories()
+      }
+    },
     libraryItemAdded(libraryItem) {
       console.log('libraryItem added', libraryItem)
       // TODO: Check if libraryItem would be on this shelf
@@ -469,6 +491,7 @@ export default {
     initListeners() {
       if (this.$root.socket) {
         this.$root.socket.on('user_updated', this.userUpdated)
+        this.$root.socket.on('user_item_progress_updated', this.userItemProgressUpdated)
         this.$root.socket.on('author_updated', this.authorUpdated)
         this.$root.socket.on('author_removed', this.authorRemoved)
         this.$root.socket.on('item_updated', this.libraryItemUpdated)
@@ -486,6 +509,7 @@ export default {
     removeListeners() {
       if (this.$root.socket) {
         this.$root.socket.off('user_updated', this.userUpdated)
+        this.$root.socket.off('user_item_progress_updated', this.userItemProgressUpdated)
         this.$root.socket.off('author_updated', this.authorUpdated)
         this.$root.socket.off('author_removed', this.authorRemoved)
         this.$root.socket.off('item_updated', this.libraryItemUpdated)

@@ -2,6 +2,7 @@ const Sequelize = require('sequelize')
 const Database = require('../../Database')
 const libraryItemsBookFilters = require('./libraryItemsBookFilters')
 const libraryItemsPodcastFilters = require('./libraryItemsPodcastFilters')
+const { getSqlDialect } = require('./sqlDialect')
 
 module.exports = {
   /**
@@ -10,9 +11,11 @@ module.exports = {
    * @returns {Promise<import('../../models/LibraryItem')[]>}
    */
   async getAllLibraryItemsWithTags(tags) {
+    const d = getSqlDialect()
+    const tagCountExpr = d.jsonValueCountSubquery(d.ref('tags'), `${d.jsonEachValue()} IN (:tags)`)
     const libraryItems = []
     const booksWithTag = await Database.bookModel.findAll({
-      where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:tags))`), {
+      where: Sequelize.where(Sequelize.literal(tagCountExpr), {
         [Sequelize.Op.gte]: 1
       }),
       replacements: {
@@ -46,7 +49,7 @@ module.exports = {
       libraryItems.push(libraryItem)
     }
     const podcastsWithTag = await Database.podcastModel.findAll({
-      where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:tags))`), {
+      where: Sequelize.where(Sequelize.literal(tagCountExpr), {
         [Sequelize.Op.gte]: 1
       }),
       replacements: {
@@ -75,9 +78,11 @@ module.exports = {
    * @returns {Promise<import('../../models/LibraryItem')[]>}
    */
   async getAllLibraryItemsWithGenres(genres) {
+    const d = getSqlDialect()
+    const genreCountExpr = d.jsonValueCountSubquery(d.ref('genres'), `${d.jsonEachValue()} IN (:genres)`)
     const libraryItems = []
     const booksWithGenre = await Database.bookModel.findAll({
-      where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(genres) WHERE json_valid(genres) AND json_each.value IN (:genres))`), {
+      where: Sequelize.where(Sequelize.literal(genreCountExpr), {
         [Sequelize.Op.gte]: 1
       }),
       replacements: {
@@ -107,7 +112,7 @@ module.exports = {
       libraryItems.push(libraryItem)
     }
     const podcastsWithGenre = await Database.podcastModel.findAll({
-      where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(genres) WHERE json_valid(genres) AND json_each.value IN (:genres))`), {
+      where: Sequelize.where(Sequelize.literal(genreCountExpr), {
         [Sequelize.Op.gte]: 1
       }),
       replacements: {
@@ -136,9 +141,11 @@ module.exports = {
    * @returns {Promise<import('../../models/LibraryItem')[]>}
    */
   async getAllLibraryItemsWithNarrators(narrators) {
+    const d = getSqlDialect()
+    const narratorCountExpr = d.jsonValueCountSubquery(d.ref('narrators'), `${d.jsonEachValue()} IN (:narrators)`)
     const libraryItems = []
     const booksWithGenre = await Database.bookModel.findAll({
-      where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(narrators) WHERE json_valid(narrators) AND json_each.value IN (:narrators))`), {
+      where: Sequelize.where(Sequelize.literal(narratorCountExpr), {
         [Sequelize.Op.gte]: 1
       }),
       replacements: {

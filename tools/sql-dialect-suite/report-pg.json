@@ -1,0 +1,193 @@
+{
+  "generatedAt": "2026-12-24T10:56:47.728Z",
+  "serverDir": "E:\\MovieLibrary\\tools\\audiobookshelf\\server",
+  "static": {
+    "filesScanned": 178,
+    "carrierCount": 170,
+    "summary": [],
+    "hits": [],
+    "modelStats": {
+      "nocaseIndexes": 10,
+      "jsonColumns": 26,
+      "uuidColumns": 31,
+      "dateColumns": 14,
+      "files": 25
+    },
+    "topFiles": []
+  },
+  "suite": {
+    "results": [
+      {
+        "id": "json_each-tag-filter",
+        "title": "Tag filter via json_each + json_valid",
+        "category": "JSON1",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:30,192",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "json_each-lateral-subquery",
+        "title": "Correlated json_each subquery with json_extract",
+        "category": "JSON1 / LATERAL",
+        "source": "server/controllers/LibraryController.js:1349",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "json_arrow-inode",
+        "title": "Inode lookup via json_each.value ->> \"$.ino\"",
+        "category": "JSON1 / ->>",
+        "source": "server/scanner/LibraryScanner.js:682",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "json_arrow-top-key",
+        "title": "Top-level key extraction extraData ->> \"authOpenIDSub\"",
+        "category": "JSON operator",
+        "source": "server/models/User.js:449",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "json_group_array",
+        "title": "Aggregate array of JSON values with json_group_array",
+        "category": "JSON1 aggregate",
+        "source": "server/Server.js:481",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "json_array_length",
+        "title": "Count audio file entries with json_array_length",
+        "category": "JSON1",
+        "source": "server/utils/queries/adminStats.js:208",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "json_extract-duration",
+        "title": "Sum duration from JSON audioFile",
+        "category": "JSON1",
+        "source": "server/utils/queries/libraryItemsPodcastFilters.js:571,614",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "case-insensitive-order",
+        "title": "Case-insensitive sort order (apple vs Banana vs Café)",
+        "category": "Collation",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:259,279",
+        "status": "PASS",
+        "note": "PG has no built-in NOCASE collation; LOWER() is used here, a custom ICU collation is needed to keep index support"
+      },
+      {
+        "id": "like-case-fold",
+        "title": "LIKE search is case-insensitive in SQLite by default",
+        "category": "LIKE / case",
+        "source": "server/Database.js:992",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "unaccent-like",
+        "title": "unaccent() + LIKE on accented query",
+        "category": "Accent folding",
+        "source": "server/Database.js:966,994",
+        "status": "PG_ONLY_PASS",
+        "note": "SQLite side skipped (libnusqlite3.so unavailable on Windows); PG side verified with CREATE EXTENSION unaccent",
+        "pgRows": [
+          {
+            "title": "Café au Lait"
+          }
+        ]
+      },
+      {
+        "id": "group_concat-ordered",
+        "title": "Ordered GROUP_CONCAT of author names",
+        "category": "Aggregate",
+        "source": "server/Database.js:889",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "ifnull-display-title",
+        "title": "IFNULL fallback to libraryItem title",
+        "category": "Function",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:598",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "backtick-identifier",
+        "title": "Backtick-quoted identifier in CAST",
+        "category": "Identifier quoting",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:239",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "double-quoted-string",
+        "title": "Double-quoted string literal becomes identifier in PG",
+        "category": "String literal",
+        "source": "server/utils/queries/libraryItemsPodcastFilters.js:566",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "cast-float-nulls-last",
+        "title": "CAST sequence AS FLOAT with NULLS LAST",
+        "category": "CAST / NULLS",
+        "source": "server/utils/queries/seriesFilters.js:131,164",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "date-string-compare",
+        "title": "ISO string comparison against createdAt",
+        "category": "Date type",
+        "source": "server/utils/queries/adminStats.js:148",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "boolean-int-compare",
+        "title": "isFinished = 1 / 0 comparison",
+        "category": "Boolean type",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:738,746",
+        "status": "PASS",
+        "note": null
+      },
+      {
+        "id": "count-subquery",
+        "title": "Scalar count subquery as attribute",
+        "category": "Scalar subquery",
+        "source": "server/utils/queries/seriesFilters.js:125",
+        "status": "PASS",
+        "note": "Default ORDER BY collation differs between SQLite (BINARY) and PG (locale-dependent); explicit C/BINARY keeps determinism"
+      },
+      {
+        "id": "unquoted-camelcase-table",
+        "title": "Unquoted camelCase table name in raw SQL",
+        "category": "Identifier folding",
+        "source": "server/utils/queries/libraryItemsBookFilters.js 等大量 raw SQL",
+        "status": "EXPECTED_INCOMPATIBILITY",
+        "note": "SQLite ignores case; PG folds unquoted identifiers to lowercase and fails with relation \"libraryitems\" does not exist",
+        "pgError": {
+          "sqlstate": "42P01",
+          "message": "relation \"libraryitems\" does not exist"
+        },
+        "sqliteRows": [
+          {
+            "c": 3
+          }
+        ]
+      }
+    ],
+    "pgError": null,
+    "pgConfigured": true,
+    "pgUnaccentEnabled": true,
+    "sqliteExtLoaded": false,
+    "sqliteExtError": null
+  }
+}

@@ -1,11 +1,24 @@
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
+
 /**
  * @typedef MigrationContext
  * @property {import('sequelize').QueryInterface} queryInterface - a suquelize QueryInterface object.
- * @property {import('../Logger')} logger - a Logger object.
+ * @property {import('../Logger')} logger - A Logger object.
  *
  * @typedef MigrationOptions
  * @property {MigrationContext} context - an object containing the migration context.
  */
+
+/**
+ * PostgreSQL foreign key action codes (pg_constraint.confdeltype / confupdtype).
+ */
+const PG_FK_ACTION = {
+  a: 'NO ACTION',
+  r: 'RESTRICT',
+  c: 'CASCADE',
+  n: 'SET NULL',
+  d: 'SET DEFAULT'
+}
 
 /**
  * This upward migration script changes foreign key constraints for the
@@ -15,74 +28,70 @@
  * @returns {Promise<void>} - A promise that resolves when the migration is complete.
  */
 async function up({ context: { queryInterface, logger } }) {
+  const d = getSqlDialect()
   // Upwards migration script
   logger.info('[2.17.3 migration] UPGRADE BEGIN: 2.17.3-fk-constraints')
+
+  const plans = [
+    {
+      tableName: 'libraryItems',
+      constraints: [
+        { field: 'libraryId', onDelete: 'SET NULL', onUpdate: 'CASCADE' },
+        { field: 'libraryFolderId', onDelete: 'SET NULL', onUpdate: 'CASCADE' }
+      ]
+    },
+    {
+      tableName: 'feeds',
+      constraints: [{ field: 'userId', onDelete: 'SET NULL', onUpdate: 'CASCADE' }]
+    },
+    {
+      tableName: 'mediaItemShares',
+      constraints: [{ field: 'userId', onDelete: 'SET NULL', onUpdate: 'CASCADE' }],
+      skipIfMissing: true
+    },
+    {
+      tableName: 'playbackSessions',
+      constraints: [
+        { field: 'deviceId', onDelete: 'SET NULL', onUpdate: 'CASCADE' },
+        { field: 'libraryId', onDelete: 'SET NULL', onUpdate: 'CASCADE' },
+        { field: 'userId', onDelete: 'SET NULL', onUpdate: 'CASCADE' }
+      ]
+    },
+    {
+      tableName: 'playlistMediaItems',
+      constraints: [{ field: 'playlistId', onDelete: 'CASCADE', onUpdate: 'CASCADE' }]
+    },
+    {
+      tableName: 'mediaProgresses',
+      constraints: [{ field: 'userId', onDelete: 'CASCADE', onUpdate: 'CASCADE' }]
+    }
+  ]
+
+  if (d.isPostgres) {
+    await upPostgres(queryInterface, logger, plans)
+    logger.info('[2.17.3 migration] UPGRADE END: 2.17.3-fk-constraints')
+    return
+  }
 
   const execQuery = queryInterface.sequelize.query.bind(queryInterface.sequelize)
 
   // Disable foreign key constraints for the next sequence of operations
-  await execQuery(`PRAGMA foreign_keys = OFF;`)
+  await execQuery(d.foreignKeysPragma(false))
 
   try {
     await execQuery(`BEGIN TRANSACTION;`)
 
-    logger.info('[2.17.3 migration] Updating libraryItems constraints')
-    const libraryItemsConstraints = [
-      { field: 'libraryId', onDelete: 'SET NULL', onUpdate: 'CASCADE' },
-      { field: 'libraryFolderId', onDelete: 'SET NULL', onUpdate: 'CASCADE' }
-    ]
-    if (await changeConstraints(queryInterface, 'libraryItems', libraryItemsConstraints)) {
-      logger.info('[2.17.3 migration] Finished updating libraryItems constraints')
-    } else {
-      logger.info('[2.17.3 migration] No changes needed for libraryItems constraints')
-    }
-
-    logger.info('[2.17.3 migration] Updating feeds constraints')
-    const feedsConstraints = [{ field: 'userId', onDelete: 'SET NULL', onUpdate: 'CASCADE' }]
-    if (await changeConstraints(queryInterface, 'feeds', feedsConstraints)) {
-      logger.info('[2.17.3 migration] Finished updating feeds constraints')
-    } else {
-      logger.info('[2.17.3 migration] No changes needed for feeds constraints')
-    }
-
-    if (await queryInterface.tableExists('mediaItemShares')) {
-      logger.info('[2.17.3 migration] Updating mediaItemShares constraints')
-      const mediaItemSharesConstraints = [{ field: 'userId', onDelete: 'SET NULL', onUpdate: 'CASCADE' }]
-      if (await changeConstraints(queryInterface, 'mediaItemShares', mediaItemSharesConstraints)) {
-        logger.info('[2.17.3 migration] Finished updating mediaItemShares constraints')
-      } else {
-        logger.info('[2.17.3 migration] No changes needed for mediaItemShares constraints')
+    for (const plan of plans) {
+      if (plan.skipIfMissing && !(await queryInterface.tableExists(plan.tableName))) {
+        logger.info(`[2.17.3 migration] ${plan.tableName} table does not exist, skipping column change`)
+        continue
       }
-    } else {
-      logger.info('[2.17.3 migration] mediaItemShares table does not exist, skipping column change')
-    }
-
-    logger.info('[2.17.3 migration] Updating playbackSessions constraints')
-    const playbackSessionsConstraints = [
-      { field: 'deviceId', onDelete: 'SET NULL', onUpdate: 'CASCADE' },
-      { field: 'libraryId', onDelete: 'SET NULL', onUpdate: 'CASCADE' },
-      { field: 'userId', onDelete: 'SET NULL', onUpdate: 'CASCADE' }
-    ]
-    if (await changeConstraints(queryInterface, 'playbackSessions', playbackSessionsConstraints)) {
-      logger.info('[2.17.3 migration] Finished updating playbackSessions constraints')
-    } else {
-      logger.info('[2.17.3 migration] No changes needed for playbackSessions constraints')
-    }
-
-    logger.info('[2.17.3 migration] Updating playlistMediaItems constraints')
-    const playlistMediaItemsConstraints = [{ field: 'playlistId', onDelete: 'CASCADE', onUpdate: 'CASCADE' }]
-    if (await changeConstraints(queryInterface, 'playlistMediaItems', playlistMediaItemsConstraints)) {
-      logger.info('[2.17.3 migration] Finished updating playlistMediaItems constraints')
-    } else {
-      logger.info('[2.17.3 migration] No changes needed for playlistMediaItems constraints')
-    }
-
-    logger.info('[2.17.3 migration] Updating mediaProgresses constraints')
-    const mediaProgressesConstraints = [{ field: 'userId', onDelete: 'CASCADE', onUpdate: 'CASCADE' }]
-    if (await changeConstraints(queryInterface, 'mediaProgresses', mediaProgressesConstraints)) {
-      logger.info('[2.17.3 migration] Finished updating mediaProgresses constraints')
-    } else {
-      logger.info('[2.17.3 migration] No changes needed for mediaProgresses constraints')
+      logger.info(`[2.17.3 migration] Updating ${plan.tableName} constraints`)
+      if (await changeConstraints(queryInterface, plan.tableName, plan.constraints)) {
+        logger.info(`[2.17.3 migration] Finished updating ${plan.tableName} constraints`)
+      } else {
+        logger.info(`[2.17.3 migration] No changes needed for ${plan.tableName} constraints`)
+      }
     }
 
     await execQuery(`COMMIT;`)
@@ -91,10 +100,103 @@ async function up({ context: { queryInterface, logger } }) {
     await execQuery(`ROLLBACK;`)
   }
 
-  await execQuery(`PRAGMA foreign_keys = ON;`)
+  await execQuery(d.foreignKeysPragma(true))
 
   // Completed migration
   logger.info('[2.17.3 migration] UPGRADE END: 2.17.3-fk-constraints')
+}
+
+/**
+ * PostgreSQL path: rewrite foreign key actions with ALTER TABLE instead of rebuilding tables.
+ *
+ * @param {import('sequelize').QueryInterface} queryInterface
+ * @param {import('../Logger')} logger
+ * @param {{ tableName: string, constraints: ConstraintUpdateObj[], skipIfMissing?: boolean }[]} plans
+ */
+async function upPostgres(queryInterface, logger, plans) {
+  await queryInterface.sequelize.transaction(async (transaction) => {
+    for (const plan of plans) {
+      if (plan.skipIfMissing && !(await queryInterface.tableExists(plan.tableName, { transaction }))) {
+        logger.info(`[2.17.3 migration] ${plan.tableName} table does not exist, skipping column change`)
+        continue
+      }
+      logger.info(`[2.17.3 migration] Updating ${plan.tableName} constraints`)
+      if (await changeConstraintsPostgres(queryInterface, plan.tableName, plan.constraints, transaction)) {
+        logger.info(`[2.17.3 migration] Finished updating ${plan.tableName} constraints`)
+      } else {
+        logger.info(`[2.17.3 migration] No changes needed for ${plan.tableName} constraints`)
+      }
+    }
+  })
+}
+
+/**
+ * Read single-column foreign keys of a table from pg_constraint.
+ *
+ * @param {import('sequelize').QueryInterface} queryInterface
+ * @param {string} tableName
+ * @param {import('sequelize').Transaction} transaction
+ */
+async function getPostgresForeignKeys(queryInterface, tableName, transaction) {
+  return queryInterface.sequelize.query(
+    `SELECT con.conname AS "constraintName",
+            att.attname AS "from",
+            ref.relname AS "table",
+            refatt.attname AS "to",
+            con.confdeltype AS "onDeleteCode",
+            con.confupdtype AS "onUpdateCode"
+     FROM pg_constraint con
+     JOIN pg_class tbl ON tbl.oid = con.conrelid
+     JOIN pg_namespace ns ON ns.oid = tbl.relnamespace AND ns.nspname = current_schema()
+     JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1]
+     JOIN pg_class ref ON ref.oid = con.confrelid
+     JOIN pg_attribute refatt ON refatt.attrelid = con.confrelid AND refatt.attnum = con.confkey[1]
+     WHERE con.contype = 'f'
+       AND array_length(con.conkey, 1) = 1
+       AND tbl.relname = :tableName
+     ORDER BY con.conname`,
+    {
+      replacements: { tableName },
+      transaction,
+      type: queryInterface.sequelize.QueryTypes.SELECT
+    }
+  )
+}
+
+/**
+ * @param {import('sequelize').QueryInterface} queryInterface
+ * @param {string} tableName
+ * @param {ConstraintUpdateObj[]} constraints
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<boolean>} - Return false if no changes are needed, true otherwise
+ */
+async function changeConstraintsPostgres(queryInterface, tableName, constraints, transaction) {
+  const foreignKeys = await getPostgresForeignKeys(queryInterface, tableName, transaction)
+  const quote = (name) => queryInterface.quoteIdentifier(name)
+  const updates = []
+
+  for (const fk of foreignKeys) {
+    const onDelete = PG_FK_ACTION[fk.onDeleteCode] || fk.onDeleteCode
+    const onUpdate = PG_FK_ACTION[fk.onUpdateCode] || fk.onUpdateCode
+    const constraint = constraints.find((c) => c.field === fk.from)
+    if (constraint && (constraint.onDelete !== onDelete || constraint.onUpdate !== onUpdate)) {
+      updates.push({ ...fk, onDelete: constraint.onDelete, onUpdate: constraint.onUpdate })
+    }
+  }
+
+  if (!updates.length) return false
+
+  for (const fk of updates) {
+    const tableQ = quote(tableName)
+    const constraintQ = quote(fk.constraintName)
+    await queryInterface.sequelize.query(`ALTER TABLE ${tableQ} DROP CONSTRAINT ${constraintQ};`, { transaction })
+    await queryInterface.sequelize.query(
+      `ALTER TABLE ${tableQ} ADD CONSTRAINT ${constraintQ} FOREIGN KEY (${quote(fk.from)}) REFERENCES ${quote(fk.table)} (${quote(fk.to)}) ON DELETE ${fk.onDelete} ON UPDATE ${fk.onUpdate};`,
+      { transaction }
+    )
+  }
+
+  return true
 }
 
 /**
@@ -151,10 +253,11 @@ const formatFKsPragmaToSequelizeFK = (fk) => {
  * @returns {Promise<Record<string, SequelizeFKObj>|null>}
  */
 async function getUpdatedForeignKeys(queryInterface, tableName, constraints) {
+  const d = getSqlDialect()
   const execQuery = queryInterface.sequelize.query.bind(queryInterface.sequelize)
   const quotedTableName = queryInterface.quoteIdentifier(tableName)
 
-  const foreignKeys = await execQuery(`PRAGMA foreign_key_list(${quotedTableName});`)
+  const foreignKeys = await execQuery(d.foreignKeyListSql(quotedTableName))
 
   let hasUpdates = false
   const foreignKeysByColName = foreignKeys.reduce((prev, curr) => {
@@ -208,6 +311,7 @@ async function describeTableWithFKs(queryInterface, tableName, updatedForeignKey
  * @returns {Promise<boolean>} - Return false if no changes are needed, true otherwise
  */
 async function changeConstraints(queryInterface, tableName, constraints) {
+  const d = getSqlDialect()
   const updatedForeignKeys = await getUpdatedForeignKeys(queryInterface, tableName, constraints)
   if (!updatedForeignKeys) {
     return false
@@ -241,7 +345,7 @@ async function changeConstraints(queryInterface, tableName, constraints) {
     await queryInterface.renameTable(backupTableName, tableName)
 
     // Validate that all foreign key constraints are correct
-    const result = await execQuery(`PRAGMA foreign_key_check(${quotedTableName});`, {
+    const result = await execQuery(d.foreignKeyCheckSql(quotedTableName), {
       type: queryInterface.sequelize.Sequelize.QueryTypes.SELECT
     })
 

@@ -10,6 +10,7 @@ const { readTextFile, filePathToPOSIX, getFileTimestampsWithIno } = require('../
 
 const AudioFileScanner = require('./AudioFileScanner')
 const Database = require('../Database')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 const SocketAuthority = require('../SocketAuthority')
 const BookFinder = require('../finders/BookFinder')
 const fsExtra = require('../libs/fsExtra')
@@ -59,6 +60,7 @@ class BookScanner {
    * @returns {Promise<{libraryItem:import('../models/LibraryItem'), wasUpdated:boolean}>}
    */
   async rescanExistingBookLibraryItem(existingLibraryItem, libraryItemData, librarySettings, libraryScan) {
+    const d = getSqlDialect()
     /** @type {import('../models/Book')} */
     const media = await existingLibraryItem.getMedia({
       include: [
@@ -340,13 +342,13 @@ class BookScanner {
     if (authorsUpdated) {
       media.authors = await media.getAuthors({
         joinTableAttributes: ['createdAt'],
-        order: [sequelize.literal(`bookAuthor.createdAt ASC`)]
+        order: [sequelize.literal(`${d.ref('bookAuthor.createdAt')} ASC`)]
       })
     }
     if (seriesUpdated) {
       media.series = await media.getSeries({
         joinTableAttributes: ['sequence', 'createdAt'],
-        order: [sequelize.literal(`bookSeries.createdAt ASC`)]
+        order: [sequelize.literal(`${d.ref('bookSeries.createdAt')} ASC`)]
       })
     }
 
@@ -891,6 +893,7 @@ class BookScanner {
    * @returns {Promise}
    */
   async checkAuthorsRemovedFromBooks(libraryId, scanLogger) {
+    const d = getSqlDialect()
     const bookAuthorsToRemove = (
       await Database.authorModel.findAll({
         where: [
@@ -906,7 +909,7 @@ class BookScanner {
               [sequelize.Op.or]: [null, '']
             }
           },
-          sequelize.where(sequelize.literal('(SELECT count(*) FROM bookAuthors ba WHERE ba.authorId = author.id)'), 0)
+          sequelize.where(sequelize.literal(`(SELECT count(*) FROM ${d.table('bookAuthors')} ba WHERE ${d.ref('ba.authorId')} = ${d.ref('author.id')})`), 0)
         ],
         attributes: ['id'],
         raw: true
@@ -934,13 +937,14 @@ class BookScanner {
    * @returns {Promise}
    */
   async checkSeriesRemovedFromBooks(libraryId, scanLogger) {
+    const d = getSqlDialect()
     const bookSeriesToRemove = (
       await Database.seriesModel.findAll({
         where: [
           {
             id: scanLogger.seriesRemovedFromBooks
           },
-          sequelize.where(sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 0)
+          sequelize.where(sequelize.literal(`(SELECT count(*) FROM ${d.table('bookSeries')} bs WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')})`), 0)
         ],
         attributes: ['id'],
         raw: true

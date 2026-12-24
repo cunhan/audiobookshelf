@@ -1,4 +1,5 @@
 const util = require('util')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 
 /**
  * @typedef MigrationContext
@@ -74,21 +75,23 @@ async function down({ context: { queryInterface, logger } }) {
 }
 
 async function populateNumEpisodes(queryInterface, logger) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} populating numEpisodes column in podcasts table`)
   await queryInterface.sequelize.query(`
-    UPDATE podcasts
-    SET numEpisodes = (SELECT COUNT(*) FROM podcastEpisodes WHERE podcastEpisodes.podcastId = podcasts.id)
+    UPDATE ${d.table('podcasts')}
+    SET ${d.ref('numEpisodes')} = (SELECT COUNT(*) FROM ${d.table('podcastEpisodes')} WHERE ${d.ref('podcastEpisodes.podcastId')} = ${d.ref('podcasts.id')})
   `)
   logger.info(`${loggerPrefix} populated numEpisodes column in podcasts table`)
 }
 
 async function populatePodcastId(queryInterface, logger) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} populating podcastId column in mediaProgresses table`)
   // bulk update podcastId to the podcastId of the podcastEpisode if the mediaItemType is podcastEpisode
   await queryInterface.sequelize.query(`
-    UPDATE mediaProgresses
-    SET podcastId = (SELECT podcastId FROM podcastEpisodes WHERE podcastEpisodes.id = mediaProgresses.mediaItemId)
-    WHERE mediaItemType = 'podcastEpisode'
+    UPDATE ${d.table('mediaProgresses')}
+    SET ${d.ref('podcastId')} = (SELECT ${d.ref('podcastId')} FROM ${d.table('podcastEpisodes')} WHERE ${d.ref('podcastEpisodes.id')} = ${d.ref('mediaProgresses.mediaItemId')})
+    WHERE ${d.ref('mediaItemType')} = 'podcastEpisode'
   `)
   logger.info(`${loggerPrefix} populated podcastId column in mediaProgresses table`)
 }
@@ -122,10 +125,11 @@ async function addColumn(queryInterface, logger, table, column, options) {
  * @param {string} column - the name of the column to remove.
  */
 async function removeColumn(queryInterface, logger, table, column) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} removing column "${column}" from table "${table}"`)
   const tableDescription = await queryInterface.describeTable(table)
   if (tableDescription[column]) {
-    await queryInterface.sequelize.query(`ALTER TABLE ${table} DROP COLUMN ${column}`)
+    await queryInterface.sequelize.query(`ALTER TABLE ${d.table(table)} DROP COLUMN ${d.ref(column)}`)
     logger.info(`${loggerPrefix} removed column "${column}" from table "${table}"`)
   } else {
     logger.info(`${loggerPrefix} column "${column}" does not exist in table "${table}"`)
@@ -147,21 +151,22 @@ async function removeColumn(queryInterface, logger, table, column) {
  * @param {string} targetIdColumn - the name of the id column of the target table.
  */
 async function addTrigger(queryInterface, logger, sourceTable, sourceColumn, sourceIdColumn, targetTable, targetColumn, targetIdColumn) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} adding trigger to update ${targetTable}.${targetColumn} when ${sourceTable}.${sourceColumn} is updated`)
   const triggerName = convertToSnakeCase(`update_${targetTable}_${targetColumn}_from_${sourceTable}_${sourceColumn}`)
 
-  await queryInterface.sequelize.query(`DROP TRIGGER IF EXISTS ${triggerName}`)
-
-  await queryInterface.sequelize.query(`
-    CREATE TRIGGER ${triggerName}
-      AFTER UPDATE OF ${sourceColumn} ON ${sourceTable}
-      FOR EACH ROW
-      BEGIN
-        UPDATE ${targetTable}
-          SET ${targetColumn} = NEW.${sourceColumn}
-        WHERE ${targetTable}.${targetIdColumn} = NEW.${sourceIdColumn};
-      END;
-  `)
+  await queryInterface.sequelize.query(d.dropTriggerSql(triggerName, sourceTable))
+  const body = `UPDATE ${d.table(targetTable)}
+  SET ${d.ref(targetColumn)} = NEW.${d.ref(sourceColumn)}
+  WHERE ${d.ref(`${targetTable}.${targetIdColumn}`)} = NEW.${d.ref(sourceIdColumn)};`
+  const statements = d.createTriggerDdl({
+    triggerName,
+    event: `UPDATE OF ${d.ref(sourceColumn)} ON ${d.table(sourceTable)}`,
+    body
+  })
+  for (const sql of statements) {
+    await queryInterface.sequelize.query(sql)
+  }
   logger.info(`${loggerPrefix} added trigger to update ${targetTable}.${targetColumn} when ${sourceTable}.${sourceColumn} is updated`)
 }
 
@@ -176,9 +181,10 @@ async function addTrigger(queryInterface, logger, sourceTable, sourceColumn, sou
  * @param {string} targetColumn - the name of the column to update.
  */
 async function removeTrigger(queryInterface, logger, sourceTable, sourceColumn, targetTable, targetColumn) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} removing trigger to update ${targetTable}.${targetColumn}`)
   const triggerName = convertToSnakeCase(`update_${targetTable}_${targetColumn}_from_${sourceTable}_${sourceColumn}`)
-  await queryInterface.sequelize.query(`DROP TRIGGER IF EXISTS ${triggerName}`)
+  await queryInterface.sequelize.query(d.dropTriggerSql(triggerName, sourceTable))
   logger.info(`${loggerPrefix} removed trigger to update ${targetTable}.${targetColumn}`)
 }
 
@@ -196,12 +202,13 @@ async function removeTrigger(queryInterface, logger, sourceTable, sourceColumn, 
  * @param {string} targetIdColumn - the name of the id column of the target table.
  */
 async function copyColumn(queryInterface, logger, sourceTable, sourceColumn, sourceIdColumn, targetTable, targetColumn, targetIdColumn) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} copying column "${sourceColumn}" from table "${sourceTable}" to table "${targetTable}"`)
   await queryInterface.sequelize.query(`
-    UPDATE ${targetTable}
-    SET ${targetColumn} = ${sourceTable}.${sourceColumn}
-    FROM ${sourceTable}
-    WHERE ${targetTable}.${targetIdColumn} = ${sourceTable}.${sourceIdColumn}
+    UPDATE ${d.table(targetTable)}
+    SET ${d.ref(targetColumn)} = ${d.ref(`${sourceTable}.${sourceColumn}`)}
+    FROM ${d.table(sourceTable)}
+    WHERE ${d.ref(`${targetTable}.${targetIdColumn}`)} = ${d.ref(`${sourceTable}.${sourceIdColumn}`)}
   `)
   logger.info(`${loggerPrefix} copied column "${sourceColumn}" from table "${sourceTable}" to table "${targetTable}"`)
 }

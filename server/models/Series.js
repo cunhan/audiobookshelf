@@ -1,6 +1,7 @@
 const { DataTypes, Model, where, fn, col, literal } = require('sequelize')
 
 const { getTitlePrefixAtEnd, getTitleIgnorePrefix } = require('../utils/index')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 
 class Series extends Model {
   constructor(values, options) {
@@ -142,6 +143,7 @@ class Series extends Model {
    * @returns {Promise<import('./Book').BookExpandedWithLibraryItem[]>}
    */
   getBooksExpandedWithLibraryItem() {
+    const d = getSqlDialect()
     return this.getBooks({
       joinTableAttributes: ['sequence'],
       include: [
@@ -161,7 +163,7 @@ class Series extends Model {
           }
         }
       ],
-      order: [[literal('CAST(`bookSeries.sequence` AS FLOAT) ASC NULLS LAST')]]
+      order: [[literal(`${d.castFloat(d.ref('bookSeries.sequence', { quoteSqlite: true }))} ASC NULLS LAST`)]]
     })
   }
 

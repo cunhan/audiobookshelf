@@ -3,6 +3,7 @@ const Logger = require('../../Logger')
 const Database = require('../../Database')
 const libraryItemsBookFilters = require('./libraryItemsBookFilters')
 const libraryItemsPodcastFilters = require('./libraryItemsPodcastFilters')
+const { getSqlDialect } = require('./sqlDialect')
 const { createNewSortInstance } = require('../../libs/fastSort')
 const { profile } = require('../../utils/profiler')
 const naturalSort = createNewSortInstance({
@@ -202,6 +203,8 @@ module.exports = {
   async getSeriesMostRecentlyAdded(library, user, include, limit) {
     if (!library.isBook) return { series: [], count: 0 }
 
+    const d = getSqlDialect()
+
     const seriesIncludes = []
     if (include.includes('rssfeed')) {
       seriesIncludes.push({
@@ -222,9 +225,10 @@ module.exports = {
 
     // Handle library setting to hide single book series
     // TODO: Merge with existing query
+    const bookSeriesFrom = `${d.table('books')} b, ${d.table('bookSeries')} bs WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')} AND ${d.ref('bs.bookId')} = ${d.ref('b.id')}`
     if (library.settings.hideSingleBookSeries) {
       seriesWhere.push(
-        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id)`), {
+        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM ${bookSeriesFrom})`), {
           [Sequelize.Op.gt]: 1
         })
       )
@@ -233,16 +237,13 @@ module.exports = {
     // Handle user permissions to only include series with at least 1 book
     // TODO: Simplify to a single query
     if (userPermissionBookWhere.bookWhere.length) {
-      let attrQuery = 'SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id'
+      let attrQuery = `SELECT count(*) FROM ${bookSeriesFrom}`
       if (!user.canAccessExplicitContent) {
-        attrQuery += ' AND b.explicit = 0'
+        attrQuery += ` AND ${d.ref('b.explicit')} = ${d.bool(0)}`
       }
       if (!user.permissions?.accessAllTags && user.permissions?.itemTagsSelected?.length) {
-        if (user.permissions.selectedTagsNotAccessible) {
-          attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'
-        } else {
-          attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'
-        }
+        const tagsCount = d.jsonValueCountSubquery(d.ref('tags'), `${d.jsonEachValue()} IN (:userTagsSelected)`)
+        attrQuery += ` AND ${tagsCount} ${user.permissions.selectedTagsNotAccessible ? '=' : '>'} 0`
       }
       seriesWhere.push(
         Sequelize.where(Sequelize.literal(`(${attrQuery})`), {

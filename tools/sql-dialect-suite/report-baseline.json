@@ -1,0 +1,2070 @@
+{
+  "generatedAt": "2026-12-24T10:13:27.777Z",
+  "serverDir": "E:\\MovieLibrary\\tools\\audiobookshelf\\server",
+  "static": {
+    "filesScanned": 178,
+    "carrierCount": 155,
+    "summary": [
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "count": 33,
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "fileCount": 10
+      },
+      {
+        "rule": "JSON_EACH",
+        "count": 26,
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "fileCount": 8
+      },
+      {
+        "rule": "JSON_VALID",
+        "count": 25,
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "fileCount": 7
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "count": 18,
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "fileCount": 7
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "count": 16,
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "fileCount": 9
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "count": 12,
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "fileCount": 4
+      },
+      {
+        "rule": "PRAGMA",
+        "count": 11,
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "fileCount": 2
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "count": 9,
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "fileCount": 2
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "count": 8,
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "fileCount": 7
+      },
+      {
+        "rule": "CREATE_TRIGGER",
+        "count": 7,
+        "severity": "rewrite",
+        "pg": "CREATE FUNCTION + CREATE TRIGGER ... EXECUTE FUNCTION",
+        "fileCount": 4
+      },
+      {
+        "rule": "JSON_EXTRACT",
+        "count": 3,
+        "severity": "blocking",
+        "pg": "col::jsonb #>> '{path}'",
+        "fileCount": 2
+      },
+      {
+        "rule": "ANALYZE",
+        "count": 3,
+        "severity": "notice",
+        "pg": "supported, but cannot run inside a transaction block",
+        "fileCount": 1
+      },
+      {
+        "rule": "SQLITE_MASTER",
+        "count": 3,
+        "severity": "blocking",
+        "pg": "pg_catalog.pg_trigger / information_schema",
+        "fileCount": 1
+      },
+      {
+        "rule": "GROUP_CONCAT",
+        "count": 2,
+        "severity": "blocking",
+        "pg": "STRING_AGG(expr, ', ' ORDER BY ...)",
+        "fileCount": 2
+      },
+      {
+        "rule": "REINDEX",
+        "count": 2,
+        "severity": "blocking",
+        "pg": "REINDEX INDEX / rebuild collation-aware indexes",
+        "fileCount": 2
+      },
+      {
+        "rule": "JSON_ARRAY_LENGTH",
+        "count": 2,
+        "severity": "blocking",
+        "pg": "jsonb_array_length(col::jsonb)",
+        "fileCount": 2
+      },
+      {
+        "rule": "IFNULL",
+        "count": 2,
+        "severity": "medium",
+        "pg": "COALESCE()",
+        "fileCount": 1
+      },
+      {
+        "rule": "JSON_ARROW_PATH",
+        "count": 1,
+        "severity": "blocking",
+        "pg": "value::jsonb ->> 'key'",
+        "fileCount": 1
+      },
+      {
+        "rule": "JSON_GROUP_ARRAY",
+        "count": 1,
+        "severity": "blocking",
+        "pg": "jsonb_agg(value)::text / json_agg",
+        "fileCount": 1
+      }
+    ],
+    "hits": [
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/controllers/LibraryController.js",
+        "line": 1044,
+        "snippet": "order = [[Sequelize.literal('name COLLATE NOCASE'), direction]]"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/controllers/LibraryController.js",
+        "line": 1046,
+        "snippet": "order = [[Sequelize.literal('lastFirst COLLATE NOCASE'), direction]]"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/controllers/LibraryController.js",
+        "line": 1349,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(libraryFiles) AND json_extract(json_each.value, \"$.metadata.fi"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/controllers/LibraryController.js",
+        "line": 1349,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(libraryFiles) AND json_extract(json_each.value, \"$.metadata.fi"
+      },
+      {
+        "rule": "JSON_EXTRACT",
+        "severity": "blocking",
+        "pg": "col::jsonb #>> '{path}'",
+        "file": "server/controllers/LibraryController.js",
+        "line": 1349,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(libraryFiles) AND json_extract(json_each.value, \"$.metadata.fi"
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "file": "server/controllers/LibraryController.js",
+        "line": 1349,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(libraryFiles) AND json_extract(json_each.value, \"$.metadata.fi"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/controllers/LibraryController.js",
+        "line": 1349,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(libraryFiles) AND json_extract(json_each.value, \"$.metadata.fi"
+      },
+      {
+        "rule": "ANALYZE",
+        "severity": "notice",
+        "pg": "supported, but cannot run inside a transaction block",
+        "file": "server/Database.js",
+        "line": 207,
+        "snippet": "Logger.info(`[Database] running ANALYZE`)"
+      },
+      {
+        "rule": "ANALYZE",
+        "severity": "notice",
+        "pg": "supported, but cannot run inside a transaction block",
+        "file": "server/Database.js",
+        "line": 208,
+        "snippet": "await this.sequelize.query('ANALYZE')"
+      },
+      {
+        "rule": "ANALYZE",
+        "severity": "notice",
+        "pg": "supported, but cannot run inside a transaction block",
+        "file": "server/Database.js",
+        "line": 209,
+        "snippet": "Logger.info(`[Database] ANALYZE completed`)"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/Database.js",
+        "line": 253,
+        "snippet": "for (const pragma of allowedPragmas) {"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/Database.js",
+        "line": 254,
+        "snippet": "const value = process.env[pragma.env]"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/Database.js",
+        "line": 257,
+        "snippet": "Logger.info(`[Database] Running \"PRAGMA ${pragma.name} = ${value}\"`)"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/Database.js",
+        "line": 258,
+        "snippet": "await this.sequelize.query(`PRAGMA ${pragma.name} = ${value}`)"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/Database.js",
+        "line": 259,
+        "snippet": "const [result] = await this.sequelize.query(`PRAGMA ${pragma.name}`)"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/Database.js",
+        "line": 260,
+        "snippet": "Logger.debug(`[Database] \"PRAGMA ${pragma.name}\" query result:`, result)"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/Database.js",
+        "line": 262,
+        "snippet": "Logger.error(`[Database] Failed to set SQLite pragma ${pragma.name}`, error)"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/Database.js",
+        "line": 786,
+        "snippet": "FROM mediaProgresses mp1"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/Database.js",
+        "line": 789,
+        "snippet": "FROM mediaProgresses mp2"
+      },
+      {
+        "rule": "SQLITE_MASTER",
+        "severity": "blocking",
+        "pg": "pg_catalog.pg_trigger / information_schema",
+        "file": "server/Database.js",
+        "line": 862,
+        "snippet": "const [[{ count }]] = await this.sequelize.query(`SELECT COUNT(*) as count FROM sqlite_master WHERE type='trigger' AND name='${triggerName}'`)"
+      },
+      {
+        "rule": "CREATE_TRIGGER",
+        "severity": "rewrite",
+        "pg": "CREATE FUNCTION + CREATE TRIGGER ... EXECUTE FUNCTION",
+        "file": "server/Database.js",
+        "line": 868,
+        "snippet": "CREATE TRIGGER ${triggerName}"
+      },
+      {
+        "rule": "GROUP_CONCAT",
+        "severity": "blocking",
+        "pg": "STRING_AGG(expr, ', ' ORDER BY ...)",
+        "file": "server/Database.js",
+        "line": 889,
+        "snippet": "const columnSourcesExpression = columns.map((column) => `GROUP_CONCAT(${column.source}, ', ' ORDER BY ${authorsSort})`).join(', ')"
+      },
+      {
+        "rule": "SQLITE_MASTER",
+        "severity": "blocking",
+        "pg": "pg_catalog.pg_trigger / information_schema",
+        "file": "server/Database.js",
+        "line": 900,
+        "snippet": "const [[{ count }]] = await this.sequelize.query(`SELECT COUNT(*) as count FROM sqlite_master WHERE type='trigger' AND name='${triggerName}'`)"
+      },
+      {
+        "rule": "CREATE_TRIGGER",
+        "severity": "rewrite",
+        "pg": "CREATE FUNCTION + CREATE TRIGGER ... EXECUTE FUNCTION",
+        "file": "server/Database.js",
+        "line": 906,
+        "snippet": "CREATE TRIGGER ${triggerName}"
+      },
+      {
+        "rule": "SQLITE_MASTER",
+        "severity": "blocking",
+        "pg": "pg_catalog.pg_trigger / information_schema",
+        "file": "server/Database.js",
+        "line": 925,
+        "snippet": "const [[{ count }]] = await this.sequelize.query(`SELECT COUNT(*) as count FROM sqlite_master WHERE type='trigger' AND name='${triggerName}'`)"
+      },
+      {
+        "rule": "CREATE_TRIGGER",
+        "severity": "rewrite",
+        "pg": "CREATE FUNCTION + CREATE TRIGGER ... EXECUTE FUNCTION",
+        "file": "server/Database.js",
+        "line": 931,
+        "snippet": "CREATE TRIGGER ${triggerName}"
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "file": "server/managers/EmailManager.js",
+        "line": 56,
+        "snippet": "html: '<div dir=\"auto\"></div>',"
+      },
+      {
+        "rule": "REINDEX",
+        "severity": "blocking",
+        "pg": "REINDEX INDEX / rebuild collation-aware indexes",
+        "file": "server/migrations/v2.15.0-series-column-unique.js",
+        "line": 23,
+        "snippet": "await queryInterface.sequelize.query('REINDEX NOCASE;')"
+      },
+      {
+        "rule": "REINDEX",
+        "severity": "blocking",
+        "pg": "REINDEX INDEX / rebuild collation-aware indexes",
+        "file": "server/migrations/v2.15.1-reindex-nocase.js",
+        "line": 22,
+        "snippet": "await queryInterface.sequelize.query('REINDEX NOCASE;')"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/migrations/v2.17.3-fk-constraints.js",
+        "line": 24,
+        "snippet": "await execQuery(`PRAGMA foreign_keys = OFF;`)"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/migrations/v2.17.3-fk-constraints.js",
+        "line": 94,
+        "snippet": "await execQuery(`PRAGMA foreign_keys = ON;`)"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/migrations/v2.17.3-fk-constraints.js",
+        "line": 157,
+        "snippet": "const foreignKeys = await execQuery(`PRAGMA foreign_key_list(${quotedTableName});`)"
+      },
+      {
+        "rule": "PRAGMA",
+        "severity": "blocking",
+        "pg": "PG server settings / remove",
+        "file": "server/migrations/v2.17.3-fk-constraints.js",
+        "line": 244,
+        "snippet": "const result = await execQuery(`PRAGMA foreign_key_check(${quotedTableName});`, {"
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "file": "server/migrations/v2.17.4-use-subfolder-for-oidc-redirect-uris.js",
+        "line": 59,
+        "snippet": "const result = await queryInterface.sequelize.query('SELECT value FROM settings WHERE key = \"server-settings\";')"
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "file": "server/migrations/v2.17.4-use-subfolder-for-oidc-redirect-uris.js",
+        "line": 77,
+        "snippet": "await queryInterface.sequelize.query('UPDATE settings SET value = :value WHERE key = \"server-settings\";', {"
+      },
+      {
+        "rule": "CREATE_TRIGGER",
+        "severity": "rewrite",
+        "pg": "CREATE FUNCTION + CREATE TRIGGER ... EXECUTE FUNCTION",
+        "file": "server/migrations/v2.19.1-copy-title-to-library-items.js",
+        "line": 141,
+        "snippet": "CREATE TRIGGER ${triggerName}"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/migrations/v2.19.4-improve-podcast-queries.js",
+        "line": 80,
+        "snippet": "SET numEpisodes = (SELECT COUNT(*) FROM podcastEpisodes WHERE podcastEpisodes.podcastId = podcasts.id)"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/migrations/v2.19.4-improve-podcast-queries.js",
+        "line": 89,
+        "snippet": "UPDATE mediaProgresses"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/migrations/v2.19.4-improve-podcast-queries.js",
+        "line": 90,
+        "snippet": "SET podcastId = (SELECT podcastId FROM podcastEpisodes WHERE podcastEpisodes.id = mediaProgresses.mediaItemId)"
+      },
+      {
+        "rule": "CREATE_TRIGGER",
+        "severity": "rewrite",
+        "pg": "CREATE FUNCTION + CREATE TRIGGER ... EXECUTE FUNCTION",
+        "file": "server/migrations/v2.19.4-improve-podcast-queries.js",
+        "line": 156,
+        "snippet": "CREATE TRIGGER ${triggerName}"
+      },
+      {
+        "rule": "GROUP_CONCAT",
+        "severity": "blocking",
+        "pg": "STRING_AGG(expr, ', ' ORDER BY ...)",
+        "file": "server/migrations/v2.20.0-improve-author-sort-queries.js",
+        "line": 28,
+        "snippet": "const columnSourcesExpression = columns.map((column) => `GROUP_CONCAT(${column.source}, ', ' ORDER BY ${authorsSort})`).join(', ')"
+      },
+      {
+        "rule": "CREATE_TRIGGER",
+        "severity": "rewrite",
+        "pg": "CREATE FUNCTION + CREATE TRIGGER ... EXECUTE FUNCTION",
+        "file": "server/migrations/v2.20.0-improve-author-sort-queries.js",
+        "line": 166,
+        "snippet": "CREATE TRIGGER ${triggerName}"
+      },
+      {
+        "rule": "CREATE_TRIGGER",
+        "severity": "rewrite",
+        "pg": "CREATE FUNCTION + CREATE TRIGGER ... EXECUTE FUNCTION",
+        "file": "server/migrations/v2.20.0-improve-author-sort-queries.js",
+        "line": 190,
+        "snippet": "CREATE TRIGGER ${triggerName}"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/models/Collection.js",
+        "line": 211,
+        "snippet": "order: [Sequelize.literal('`collectionBook.order` ASC')]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/models/LibraryItem.js",
+        "line": 627,
+        "snippet": "await newLibraryFile.setDataFromPath(metadataFilePath, `metadata.json`)"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/models/Series.js",
+        "line": 164,
+        "snippet": "order: [[literal('CAST(`bookSeries.sequence` AS FLOAT) ASC NULLS LAST')]]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/models/User.js",
+        "line": 154,
+        "snippet": "acc[key] = [`ExampleTag`, `AnotherTag`, `ThirdTag`]"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/routers/ApiRouter.js",
+        "line": 417,
+        "snippet": "sequelize.where(sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 0)"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/routers/ApiRouter.js",
+        "line": 485,
+        "snippet": "sequelize.where(sequelize.literal('(SELECT count(*) FROM bookAuthors ba WHERE ba.authorId = author.id)'), 0)"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/scanner/BookScanner.js",
+        "line": 854,
+        "snippet": "await newLibraryFile.setDataFromPath(metadataFilePath, `metadata.json`)"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/scanner/BookScanner.js",
+        "line": 909,
+        "snippet": "sequelize.where(sequelize.literal('(SELECT count(*) FROM bookAuthors ba WHERE ba.authorId = author.id)'), 0)"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/scanner/BookScanner.js",
+        "line": 943,
+        "snippet": "sequelize.where(sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 0)"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/scanner/LibraryScanner.js",
+        "line": 682,
+        "snippet": "sequelize.where(sequelize.literal('(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(json_each.value) AND json_each.value->>\"$.ino\" = :inode)'), {"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/scanner/LibraryScanner.js",
+        "line": 682,
+        "snippet": "sequelize.where(sequelize.literal('(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(json_each.value) AND json_each.value->>\"$.ino\" = :inode)'), {"
+      },
+      {
+        "rule": "JSON_ARROW_PATH",
+        "severity": "blocking",
+        "pg": "value::jsonb ->> 'key'",
+        "file": "server/scanner/LibraryScanner.js",
+        "line": 682,
+        "snippet": "sequelize.where(sequelize.literal('(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(json_each.value) AND json_each.value->>\"$.ino\" = :inode)'), {"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/scanner/LibraryScanner.js",
+        "line": 682,
+        "snippet": "sequelize.where(sequelize.literal('(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(json_each.value) AND json_each.value->>\"$.ino\" = :inode)'), {"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/scanner/PodcastScanner.js",
+        "line": 448,
+        "snippet": "await newLibraryFile.setDataFromPath(metadataFilePath, `metadata.json`)"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/Server.js",
+        "line": 481,
+        "snippet": "const users = await Database.sequelize.query(`SELECT u.id, u.username, u.extraData, json_group_array(value) AS seriesIdsToRemove FROM users u, json_each(u.extra"
+      },
+      {
+        "rule": "JSON_GROUP_ARRAY",
+        "severity": "blocking",
+        "pg": "jsonb_agg(value)::text / json_agg",
+        "file": "server/Server.js",
+        "line": 481,
+        "snippet": "const users = await Database.sequelize.query(`SELECT u.id, u.username, u.extraData, json_group_array(value) AS seriesIdsToRemove FROM users u, json_each(u.extra"
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "file": "server/utils/ffmpegHelpers.js",
+        "line": 35,
+        "snippet": "var line = \"file '\" + escapeSingleQuotes(t.metadata.path) + \"'\\n\" + `duration ${t.duration}`"
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "file": "server/utils/generators/hlsPlaylistGenerator.js",
+        "line": 15,
+        "snippet": "lines.push('#EXT-X-MAP:URI=\"init.mp4\"')"
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "file": "server/utils/generators/opmlGenerator.js",
+        "line": 58,
+        "snippet": "return '<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n' + xml(data, indent)"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/migrations/dbMigration.js",
+        "line": 1616,
+        "snippet": "await ctx.sequelize.query(`INSERT INTO bookAuthors ('id','createdAt') VALUES ${bulkUpdateItems.join(',')} ON CONFLICT(id) DO UPDATE SET 'createdAt' = EXCLUDED.c"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/migrations/dbMigration.js",
+        "line": 1651,
+        "snippet": "await ctx.sequelize.query(`INSERT INTO bookSeries ('id','createdAt') VALUES ${bulkUpdateItems.join(',')} ON CONFLICT(id) DO UPDATE SET 'createdAt' = EXCLUDED.cr"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/adminStats.js",
+        "line": 148,
+        "snippet": "const [totalStatResultsRow] = await Database.sequelize.query(`SELECT SUM(li.size) AS totalSize, SUM(b.duration) AS totalDuration, COUNT(*) AS totalItems FROM li"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/adminStats.js",
+        "line": 182,
+        "snippet": "const [mediaTypeStats] = await Database.sequelize.query(`SELECT li.mediaType, SUM(li.size) AS totalSize, COUNT(*) AS numItems FROM libraryItems li group by li.m"
+      },
+      {
+        "rule": "JSON_ARRAY_LENGTH",
+        "severity": "blocking",
+        "pg": "jsonb_array_length(col::jsonb)",
+        "file": "server/utils/queries/adminStats.js",
+        "line": 208,
+        "snippet": "const [numBookAudioFilesRow] = await Database.sequelize.query(`SELECT SUM(json_array_length(b.audioFiles)) AS numAudioFiles FROM books b;`)"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/authorFilters.js",
+        "line": 69,
+        "snippet": "include: [[Sequelize.literal('(SELECT count(*) FROM bookAuthors ba WHERE ba.authorId = author.id)'), 'numBooks']]"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryFilters.js",
+        "line": 242,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryFilters.js",
+        "line": 242,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryFilters.js",
+        "line": 242,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryFilters.js",
+        "line": 244,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryFilters.js",
+        "line": 244,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryFilters.js",
+        "line": 244,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 15,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:tags))`), {"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 15,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:tags))`), {"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 15,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:tags))`), {"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 49,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:tags))`), {"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 49,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:tags))`), {"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 49,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:tags))`), {"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 80,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(genres) WHERE json_valid(genres) AND json_each.value IN (:genres))`), {"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 80,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(genres) WHERE json_valid(genres) AND json_each.value IN (:genres))`), {"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 80,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(genres) WHERE json_valid(genres) AND json_each.value IN (:genres))`), {"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 110,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(genres) WHERE json_valid(genres) AND json_each.value IN (:genres))`), {"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 110,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(genres) WHERE json_valid(genres) AND json_each.value IN (:genres))`), {"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 110,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(genres) WHERE json_valid(genres) AND json_each.value IN (:genres))`), {"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 141,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(narrators) WHERE json_valid(narrators) AND json_each.value IN (:narrators))`), {"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 141,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(narrators) WHERE json_valid(narrators) AND json_each.value IN (:narrators))`), {"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "line": 141,
+        "snippet": "where: Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(narrators) WHERE json_valid(narrators) AND json_each.value IN (:narrators))`), {"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 30,
+        "snippet": "bookWhere.push(Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), 0)"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 30,
+        "snippet": "bookWhere.push(Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), 0)"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 30,
+        "snippet": "bookWhere.push(Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), 0)"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 33,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), {"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 33,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), {"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 33,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), {"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 192,
+        "snippet": "mediaWhere[group] = Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(${group}) WHERE json_valid(${group}) AND json_each.value = :filterValue)`"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 192,
+        "snippet": "mediaWhere[group] = Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(${group}) WHERE json_valid(${group}) AND json_each.value = :filterValue)`"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 192,
+        "snippet": "mediaWhere[group] = Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(${group}) WHERE json_valid(${group}) AND json_each.value = :filterValue)`"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 239,
+        "snippet": "mediaWhere = Sequelize.where(Sequelize.literal('CAST(`book`.`publishedYear` AS INTEGER)'), {"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 259,
+        "snippet": "return [Sequelize.literal('`libraryItem`.`titleIgnorePrefix` COLLATE NOCASE'), dir]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 259,
+        "snippet": "return [Sequelize.literal('`libraryItem`.`titleIgnorePrefix` COLLATE NOCASE'), dir]"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 261,
+        "snippet": "return [Sequelize.literal('`libraryItem`.`title` COLLATE NOCASE'), dir]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 261,
+        "snippet": "return [Sequelize.literal('`libraryItem`.`title` COLLATE NOCASE'), dir]"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 279,
+        "snippet": "return [[Sequelize.literal('`libraryItem`.`authorNamesLastFirst` COLLATE NOCASE'), dir], getTitleOrder()]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 279,
+        "snippet": "return [[Sequelize.literal('`libraryItem`.`authorNamesLastFirst` COLLATE NOCASE'), dir], getTitleOrder()]"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 282,
+        "snippet": "return [[Sequelize.literal('`libraryItem`.`authorNamesFirstLast` COLLATE NOCASE'), dir], getTitleOrder()]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 282,
+        "snippet": "return [[Sequelize.literal('`libraryItem`.`authorNamesFirstLast` COLLATE NOCASE'), dir], getTitleOrder()]"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 285,
+        "snippet": "return [[Sequelize.literal('display_title COLLATE NOCASE'), dir]]"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 314,
+        "snippet": "attributes: ['id', 'name', [Sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 'numBooks']],"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 329,
+        "snippet": "order: [Sequelize.literal('CAST(`books.bookSeries.sequence` AS FLOAT) ASC NULLS LAST')]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 505,
+        "snippet": "sortOrder.push([Sequelize.literal('CAST(`series.bookSeries.sequence` AS FLOAT) ASC NULLS LAST')])"
+      },
+      {
+        "rule": "IFNULL",
+        "severity": "medium",
+        "pg": "COALESCE()",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 598,
+        "snippet": "bookAttributes.include.push([Sequelize.literal(`IFNULL((SELECT s.nameIgnorePrefix FROM bookSeries AS bs, series AS s WHERE bs.seriesId = s.id AND bs.bookId = bo"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 598,
+        "snippet": "bookAttributes.include.push([Sequelize.literal(`IFNULL((SELECT s.nameIgnorePrefix FROM bookSeries AS bs, series AS s WHERE bs.seriesId = s.id AND bs.bookId = bo"
+      },
+      {
+        "rule": "IFNULL",
+        "severity": "medium",
+        "pg": "COALESCE()",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 600,
+        "snippet": "bookAttributes.include.push([Sequelize.literal(`IFNULL((SELECT s.name FROM bookSeries AS bs, series AS s WHERE bs.seriesId = s.id AND bs.bookId = book.id AND bs"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 600,
+        "snippet": "bookAttributes.include.push([Sequelize.literal(`IFNULL((SELECT s.name FROM bookSeries AS bs, series AS s WHERE bs.seriesId = s.id AND bs.bookId = book.id AND bs"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 718,
+        "snippet": "let includeAttributes = [[Sequelize.literal('(SELECT max(mp.updatedAt) FROM bookSeries bs, mediaProgresses mp WHERE mp.mediaItemId = bs.bookId AND mp.userId = :"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 719,
+        "snippet": "let booksNotFinishedQuery = `SELECT count(*) FROM bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = bs.bookId AND mp.userId = :userId WHERE b"
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 719,
+        "snippet": "let booksNotFinishedQuery = `SELECT count(*) FROM bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = bs.bookId AND mp.userId = :userId WHERE b"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 722,
+        "snippet": "const maxSequenceQuery = `(SELECT CAST(max(bs.sequence) as FLOAT) FROM bookSeries bs, mediaProgresses mp WHERE mp.mediaItemId = bs.bookId AND mp.isFinished = 1 "
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 722,
+        "snippet": "const maxSequenceQuery = `(SELECT CAST(max(bs.sequence) as FLOAT) FROM bookSeries bs, mediaProgresses mp WHERE mp.mediaItemId = bs.bookId AND mp.isFinished = 1 "
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 738,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM mediaProgresses mp, bookSeries bs WHERE bs.seriesId = series.id AND mp.mediaItemId = bs.bookId AND mp.u"
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 738,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM mediaProgresses mp, bookSeries bs WHERE bs.seriesId = series.id AND mp.mediaItemId = bs.bookId AND mp.u"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 746,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM mediaProgresses mp, bookSeries bs WHERE mp.mediaItemId = bs.bookId AND mp.userId = :userId AND bs.serie"
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 746,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM mediaProgresses mp, bookSeries bs WHERE mp.mediaItemId = bs.bookId AND mp.userId = :userId AND bs.serie"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 857,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = bs.bookId WHERE bs.seriesId = seri"
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 857,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = bs.bookId WHERE bs.seriesId = seri"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 902,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT COUNT(*) FROM bookSeries bs where bs.bookId = book.id)`), 0),"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1118,
+        "snippet": "const narratorResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numBooks FROM books b, libraryItems li, json_each(b.narrators) WHERE json_val"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1118,
+        "snippet": "const narratorResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numBooks FROM books b, libraryItems li, json_each(b.narrators) WHERE json_val"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1124,
+        "snippet": "const tagResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.tags) WHERE json_valid(b.tags)"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1124,
+        "snippet": "const tagResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.tags) WHERE json_valid(b.tags)"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1130,
+        "snippet": "const genreResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.genres) WHERE json_valid(b.g"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1130,
+        "snippet": "const genreResultsPromise = Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.genres) WHERE json_valid(b.g"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1252,
+        "snippet": "const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.genres) WHERE json_valid(b."
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1252,
+        "snippet": "const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM books b, libraryItems li, json_each(b.genres) WHERE json_valid(b."
+      },
+      {
+        "rule": "JSON_ARRAY_LENGTH",
+        "severity": "blocking",
+        "pg": "jsonb_array_length(col::jsonb)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1273,
+        "snippet": "const [statResults] = await Database.sequelize.query(`SELECT SUM(li.size) AS totalSize, SUM(b.duration) AS totalDuration, SUM(json_array_length(b.audioFiles)) A"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "line": 1273,
+        "snippet": "const [statResults] = await Database.sequelize.query(`SELECT SUM(li.size) AS totalSize, SUM(b.duration) AS totalDuration, SUM(json_array_length(b.audioFiles)) A"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 27,
+        "snippet": "podcastWhere.push(Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`),"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 27,
+        "snippet": "podcastWhere.push(Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`),"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 27,
+        "snippet": "podcastWhere.push(Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`),"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 30,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), {"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 30,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), {"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 30,
+        "snippet": "Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), {"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 56,
+        "snippet": "mediaWhere[group] = Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(${group}) WHERE json_valid(${group}) AND json_each.value = :filterValue)`"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 56,
+        "snippet": "mediaWhere[group] = Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(${group}) WHERE json_valid(${group}) AND json_each.value = :filterValue)`"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 56,
+        "snippet": "mediaWhere[group] = Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(${group}) WHERE json_valid(${group}) AND json_each.value = :filterValue)`"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 90,
+        "snippet": "return [[Sequelize.literal(`\\`podcast\\`.\\`author\\` COLLATE NOCASE ${nullDir}`)]]"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 93,
+        "snippet": "return [[Sequelize.literal('`libraryItem`.`titleIgnorePrefix` COLLATE NOCASE'), dir]]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 93,
+        "snippet": "return [[Sequelize.literal('`libraryItem`.`titleIgnorePrefix` COLLATE NOCASE'), dir]]"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 95,
+        "snippet": "return [[Sequelize.literal('`libraryItem`.`title` COLLATE NOCASE'), dir]]"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 95,
+        "snippet": "return [[Sequelize.literal('`libraryItem`.`title` COLLATE NOCASE'), dir]]"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 458,
+        "snippet": "const [tagResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.tags) WHERE json_valid(p.t"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 458,
+        "snippet": "const [tagResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.tags) WHERE json_valid(p.t"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 475,
+        "snippet": "const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.genres) WHERE json_valid"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 475,
+        "snippet": "const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.genres) WHERE json_valid"
+      },
+      {
+        "rule": "DOUBLE_QUOTED_LITERAL",
+        "severity": "blocking",
+        "pg": "single-quoted string literal (PG treats \" as identifier)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 566,
+        "snippet": "const [sizeResults] = await Database.sequelize.query(`SELECT SUM(li.size) AS totalSize FROM libraryItems li WHERE li.mediaType = \"podcast\" AND li.libraryId = :l"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 566,
+        "snippet": "const [sizeResults] = await Database.sequelize.query(`SELECT SUM(li.size) AS totalSize FROM libraryItems li WHERE li.mediaType = \"podcast\" AND li.libraryId = :l"
+      },
+      {
+        "rule": "JSON_EXTRACT",
+        "severity": "blocking",
+        "pg": "col::jsonb #>> '{path}'",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 571,
+        "snippet": "const [statResults] = await Database.sequelize.query(`SELECT SUM(json_extract(pe.audioFile, '$.duration')) AS totalDuration, COUNT(DISTINCT(li.id)) AS totalItem"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 571,
+        "snippet": "const [statResults] = await Database.sequelize.query(`SELECT SUM(json_extract(pe.audioFile, '$.duration')) AS totalDuration, COUNT(DISTINCT(li.id)) AS totalItem"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 591,
+        "snippet": "const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.genres) WHERE json_valid"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 591,
+        "snippet": "const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.genres) WHERE json_valid"
+      },
+      {
+        "rule": "JSON_EXTRACT",
+        "severity": "blocking",
+        "pg": "col::jsonb #>> '{path}'",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 614,
+        "snippet": "attributes: ['id', 'title', [Sequelize.literal(`(SELECT SUM(json_extract(pe.audioFile, '$.duration')) FROM podcastEpisodes pe WHERE pe.podcastId = podcast.id)`)"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "line": 614,
+        "snippet": "attributes: ['id', 'title', [Sequelize.literal(`(SELECT SUM(json_extract(pe.audioFile, '$.duration')) FROM podcastEpisodes pe WHERE pe.podcastId = podcast.id)`)"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 63,
+        "snippet": "attrQuery = `SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id AND (SELECT count(*) FROM json_each(b.${filterGroup}"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 63,
+        "snippet": "attrQuery = `SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id AND (SELECT count(*) FROM json_each(b.${filterGroup}"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 63,
+        "snippet": "attrQuery = `SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id AND (SELECT count(*) FROM json_each(b.${filterGroup}"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 76,
+        "snippet": "attrQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seriesId ="
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 76,
+        "snippet": "attrQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seriesId ="
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 79,
+        "snippet": "const progQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seri"
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 79,
+        "snippet": "const progQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seri"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 83,
+        "snippet": "const progQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seri"
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 83,
+        "snippet": "const progQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seri"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 87,
+        "snippet": "attrQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seriesId ="
+      },
+      {
+        "rule": "INT_BOOLEAN",
+        "severity": "medium",
+        "pg": "isFinished = TRUE / FALSE (boolean column)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 87,
+        "snippet": "attrQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seriesId ="
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 102,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 102,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 102,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'"
+      },
+      {
+        "rule": "JSON_EACH",
+        "severity": "blocking",
+        "pg": "jsonb_array_elements_text(col::jsonb) / jsonb_array_elements",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 104,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'"
+      },
+      {
+        "rule": "JSON_VALID",
+        "severity": "blocking",
+        "pg": "remove (PG validates JSON on write)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 104,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'"
+      },
+      {
+        "rule": "IMPLICIT_LATERAL",
+        "severity": "blocking",
+        "pg": "LATERAL jsonb_array_elements_text(...)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 104,
+        "snippet": "attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'"
+      },
+      {
+        "rule": "UNQUOTED_CAMEL_TABLE",
+        "severity": "blocking",
+        "pg": "double-quote camelCase table names (PG folds unquoted names to lowercase)",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 125,
+        "snippet": "seriesAttributes.include.push([Sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 'numBooks'])"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 131,
+        "snippet": "order.push([Sequelize.literal('nameIgnorePrefix COLLATE NOCASE'), dir])"
+      },
+      {
+        "rule": "COLLATE_NOCASE",
+        "severity": "blocking",
+        "pg": "custom ICU collation or LOWER() expression index",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 133,
+        "snippet": "order.push([Sequelize.literal('`series`.`name` COLLATE NOCASE'), dir])"
+      },
+      {
+        "rule": "BACKTICK_IDENT",
+        "severity": "blocking",
+        "pg": "double-quoted identifier or unquoted",
+        "file": "server/utils/queries/seriesFilters.js",
+        "line": 133,
+        "snippet": "order.push([Sequelize.literal('`series`.`name` COLLATE NOCASE'), dir])"
+      }
+    ],
+    "modelStats": {
+      "nocaseIndexes": 10,
+      "jsonColumns": 26,
+      "uuidColumns": 31,
+      "dateColumns": 14,
+      "files": 25
+    },
+    "topFiles": [
+      {
+        "file": "server/utils/queries/libraryItemsBookFilters.js",
+        "blockingHits": 41,
+        "rules": [
+          "BACKTICK_IDENT",
+          "COLLATE_NOCASE",
+          "IMPLICIT_LATERAL",
+          "JSON_ARRAY_LENGTH",
+          "JSON_EACH",
+          "JSON_VALID",
+          "UNQUOTED_CAMEL_TABLE"
+        ]
+      },
+      {
+        "file": "server/utils/queries/libraryItemsPodcastFilters.js",
+        "blockingHits": 26,
+        "rules": [
+          "BACKTICK_IDENT",
+          "COLLATE_NOCASE",
+          "DOUBLE_QUOTED_LITERAL",
+          "IMPLICIT_LATERAL",
+          "JSON_EACH",
+          "JSON_EXTRACT",
+          "JSON_VALID",
+          "UNQUOTED_CAMEL_TABLE"
+        ]
+      },
+      {
+        "file": "server/utils/queries/seriesFilters.js",
+        "blockingHits": 17,
+        "rules": [
+          "BACKTICK_IDENT",
+          "COLLATE_NOCASE",
+          "IMPLICIT_LATERAL",
+          "JSON_EACH",
+          "JSON_VALID",
+          "UNQUOTED_CAMEL_TABLE"
+        ]
+      },
+      {
+        "file": "server/utils/queries/libraryItemFilters.js",
+        "blockingHits": 15,
+        "rules": [
+          "IMPLICIT_LATERAL",
+          "JSON_EACH",
+          "JSON_VALID"
+        ]
+      },
+      {
+        "file": "server/Database.js",
+        "blockingHits": 13,
+        "rules": [
+          "GROUP_CONCAT",
+          "PRAGMA",
+          "SQLITE_MASTER",
+          "UNQUOTED_CAMEL_TABLE"
+        ]
+      },
+      {
+        "file": "server/controllers/LibraryController.js",
+        "blockingHits": 7,
+        "rules": [
+          "COLLATE_NOCASE",
+          "DOUBLE_QUOTED_LITERAL",
+          "IMPLICIT_LATERAL",
+          "JSON_EACH",
+          "JSON_EXTRACT",
+          "JSON_VALID"
+        ]
+      },
+      {
+        "file": "server/utils/queries/libraryFilters.js",
+        "blockingHits": 6,
+        "rules": [
+          "IMPLICIT_LATERAL",
+          "JSON_EACH",
+          "JSON_VALID"
+        ]
+      },
+      {
+        "file": "server/migrations/v2.17.3-fk-constraints.js",
+        "blockingHits": 4,
+        "rules": [
+          "PRAGMA"
+        ]
+      },
+      {
+        "file": "server/scanner/LibraryScanner.js",
+        "blockingHits": 4,
+        "rules": [
+          "IMPLICIT_LATERAL",
+          "JSON_ARROW_PATH",
+          "JSON_EACH",
+          "JSON_VALID"
+        ]
+      },
+      {
+        "file": "server/migrations/v2.19.4-improve-podcast-queries.js",
+        "blockingHits": 3,
+        "rules": [
+          "UNQUOTED_CAMEL_TABLE"
+        ]
+      },
+      {
+        "file": "server/scanner/BookScanner.js",
+        "blockingHits": 3,
+        "rules": [
+          "BACKTICK_IDENT",
+          "UNQUOTED_CAMEL_TABLE"
+        ]
+      },
+      {
+        "file": "server/utils/queries/adminStats.js",
+        "blockingHits": 3,
+        "rules": [
+          "JSON_ARRAY_LENGTH",
+          "UNQUOTED_CAMEL_TABLE"
+        ]
+      },
+      {
+        "file": "server/migrations/v2.17.4-use-subfolder-for-oidc-redirect-uris.js",
+        "blockingHits": 2,
+        "rules": [
+          "DOUBLE_QUOTED_LITERAL"
+        ]
+      },
+      {
+        "file": "server/routers/ApiRouter.js",
+        "blockingHits": 2,
+        "rules": [
+          "UNQUOTED_CAMEL_TABLE"
+        ]
+      },
+      {
+        "file": "server/Server.js",
+        "blockingHits": 2,
+        "rules": [
+          "JSON_EACH",
+          "JSON_GROUP_ARRAY"
+        ]
+      }
+    ]
+  },
+  "suite": {
+    "results": [
+      {
+        "id": "json_each-tag-filter",
+        "title": "Tag filter via json_each + json_valid",
+        "category": "JSON1",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:30,192",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "value": "Classic",
+            "numItems": 2
+          },
+          {
+            "value": "SF",
+            "numItems": 1
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "json_each-lateral-subquery",
+        "title": "Correlated json_each subquery with json_extract",
+        "category": "JSON1 / LATERAL",
+        "source": "server/controllers/LibraryController.js:1349",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "c": 1
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "json_arrow-inode",
+        "title": "Inode lookup via json_each.value ->> \"$.ino\"",
+        "category": "JSON1 / ->>",
+        "source": "server/scanner/LibraryScanner.js:682",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "c": 1
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "json_arrow-top-key",
+        "title": "Top-level key extraction extraData ->> \"authOpenIDSub\"",
+        "category": "JSON operator",
+        "source": "server/models/User.js:449",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "username": "root"
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "json_group_array",
+        "title": "Aggregate array of JSON values with json_group_array",
+        "category": "JSON1 aggregate",
+        "source": "server/Server.js:481",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "id": "u1",
+            "ids": "[\"s1\",\"missing-series\"]"
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "json_array_length",
+        "title": "Count audio file entries with json_array_length",
+        "category": "JSON1",
+        "source": "server/utils/queries/adminStats.js:208",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "numAudioFiles": 4
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "json_extract-duration",
+        "title": "Sum duration from JSON audioFile",
+        "category": "JSON1",
+        "source": "server/utils/queries/libraryItemsPodcastFilters.js:571,614",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "totalDuration": 600
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "case-insensitive-order",
+        "title": "Case-insensitive sort order (apple vs Banana vs Café)",
+        "category": "Collation",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:259,279",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": "PG has no built-in NOCASE collation; LOWER() is used here, a custom ICU collation is needed to keep index support",
+        "sqliteRows": [
+          {
+            "title": "apple"
+          },
+          {
+            "title": "Banana"
+          },
+          {
+            "title": "Café au Lait"
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "like-case-fold",
+        "title": "LIKE search is case-insensitive in SQLite by default",
+        "category": "LIKE / case",
+        "source": "server/Database.js:992",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "title": "apple"
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "unaccent-like",
+        "title": "unaccent() + LIKE on accented query",
+        "category": "Accent folding",
+        "source": "server/Database.js:966,994",
+        "status": "SKIP_NO_EXT",
+        "note": "Requires libnusqlite3.so (not available on Windows); enable via --sqlite-ext on Linux"
+      },
+      {
+        "id": "group_concat-ordered",
+        "title": "Ordered GROUP_CONCAT of author names",
+        "category": "Aggregate",
+        "source": "server/Database.js:889",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "id": "li1",
+            "authorNames": "Zoe Alpha, Adam Beta"
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "ifnull-display-title",
+        "title": "IFNULL fallback to libraryItem title",
+        "category": "Function",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:598",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "display_title": "The Café Series"
+          },
+          {
+            "display_title": "The Café Series"
+          },
+          {
+            "display_title": "alpha"
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "backtick-identifier",
+        "title": "Backtick-quoted identifier in CAST",
+        "category": "Identifier quoting",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:239",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "id": "b1"
+          },
+          {
+            "id": "b2"
+          },
+          {
+            "id": "b3"
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "double-quoted-string",
+        "title": "Double-quoted string literal becomes identifier in PG",
+        "category": "String literal",
+        "source": "server/utils/queries/libraryItemsPodcastFilters.js:566",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "totalSize": 6000
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "cast-float-nulls-last",
+        "title": "CAST sequence AS FLOAT with NULLS LAST",
+        "category": "CAST / NULLS",
+        "source": "server/utils/queries/seriesFilters.js:131,164",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "sequence": "2.5"
+          },
+          {
+            "sequence": "10"
+          },
+          {
+            "sequence": null
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "date-string-compare",
+        "title": "ISO string comparison against createdAt",
+        "category": "Date type",
+        "source": "server/utils/queries/adminStats.js:148",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "c": 2
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "boolean-int-compare",
+        "title": "isFinished = 1 / 0 comparison",
+        "category": "Boolean type",
+        "source": "server/utils/queries/libraryItemsBookFilters.js:738,746",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": null,
+        "sqliteRows": [
+          {
+            "c": 1
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "count-subquery",
+        "title": "Scalar count subquery as attribute",
+        "category": "Scalar subquery",
+        "source": "server/utils/queries/seriesFilters.js:125",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": "Default ORDER BY collation differs between SQLite (BINARY) and PG (locale-dependent); explicit C/BINARY keeps determinism",
+        "sqliteRows": [
+          {
+            "name": "The Café Series",
+            "numBooks": 2
+          },
+          {
+            "name": "alpha",
+            "numBooks": 1
+          }
+        ],
+        "expectedMatches": true
+      },
+      {
+        "id": "unquoted-camelcase-table",
+        "title": "Unquoted camelCase table name in raw SQL",
+        "category": "Identifier folding",
+        "source": "server/utils/queries/libraryItemsBookFilters.js 等大量 raw SQL",
+        "status": "SQLITE_BASELINE_ONLY",
+        "note": "SQLite ignores case; PG folds unquoted identifiers to lowercase and fails with relation \"libraryitems\" does not exist",
+        "sqliteRows": [
+          {
+            "c": 3
+          }
+        ]
+      }
+    ],
+    "pgError": null,
+    "pgConfigured": false,
+    "sqliteExtLoaded": false,
+    "sqliteExtError": null
+  }
+}

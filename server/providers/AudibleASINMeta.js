@@ -4,7 +4,8 @@ const Path = require('path')
 const Logger = require('../Logger')
 const { isValidASIN } = require('../utils/index')
 
-const DEFAULT_BASE = 'http://192.168.2.219:18888/E%3A/PortableApp/_KindleTools/audible-cli-1/audible_meta/'
+// Local Everything HTTP Server metadata directory. Requests must bypass HTTP_PROXY (see asinSearch).
+const DEFAULT_BASE = 'http://192.168.2.219:18888/E:/PortableApp/_KindleTools/audible-cli-1/audible_meta/'
 
 /**
  * Built-in metadata provider backed by a directory of {ASIN}.json files
@@ -75,7 +76,7 @@ class AudibleASINMeta {
    * @returns {Object}
    */
   cleanResult(item) {
-    const { title, subtitle, asin, authors, narrators, publisherName, summary, releaseDate, image, genres, seriesPrimary, seriesSecondary, language, runtimeLengthMin, formatType, isbn } = item
+    const { title, subtitle, asin, authors, narrators, publisherName, description, summary, releaseDate, image, genres, seriesPrimary, seriesSecondary, language, runtimeLengthMin, formatType, isbn } = item
 
     const series = []
     if (seriesPrimary) {
@@ -101,7 +102,11 @@ class AudibleASINMeta {
       narrator: narrators ? narrators.map(({ name }) => name).join(', ') : null,
       publisher: publisherName,
       publishedYear: releaseDate ? releaseDate.split('-')[0] : null,
-      description: summary || null,
+      // The audnex-style files carry the clean synopsis in `description` (merchandising_summary)
+      // and a publisher-expanded version in `summary` (which may append the imprint, e.g. "（講談社文庫）").
+      // Prefer `description` so the match dialog shows the real description field; fall back to `summary`
+      // for records that only carry the audnex `summary`.
+      description: description || summary || null,
       cover: image,
       asin,
       isbn,
@@ -149,11 +154,13 @@ class AudibleASINMeta {
     }
 
     // HTTP mode: original axios behaviour.
+    // proxy:false keeps this LAN request off HTTP_PROXY/HTTPS_PROXY (e.g. a sandbox proxy that
+    // answers 403 to private addresses); the metadata server must be reached directly.
     if (!timeout || isNaN(timeout)) timeout = this.#responseTimeout
     const url = `${this.#baseUrl}${encodeURIComponent(requestAsin)}.json`
     Logger.debug(`[AudibleASINMeta] ASIN url: ${url}`)
     return axios
-      .get(url, { timeout })
+      .get(url, { timeout, proxy: false })
       .then((res) => {
         if (!res?.data?.asin) return null
         return res.data

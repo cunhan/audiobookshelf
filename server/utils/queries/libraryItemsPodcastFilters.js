@@ -3,6 +3,7 @@ const Database = require('../../Database')
 const Logger = require('../../Logger')
 const { profile } = require('../../utils/profiler')
 const stringifySequelizeQuery = require('../stringifySequelizeQuery')
+const { getSqlDialect } = require('./sqlDialect')
 
 const countCache = new Map()
 
@@ -13,6 +14,7 @@ module.exports = {
    * @returns {{ podcastWhere:Sequelize.WhereOptions, replacements:object }}
    */
   getUserPermissionPodcastWhereQuery(user) {
+    const d = getSqlDialect()
     const podcastWhere = []
     const replacements = {}
     if (!user.canAccessExplicitContent) {
@@ -23,11 +25,12 @@ module.exports = {
 
     if (!user.permissions?.accessAllTags && user.permissions?.itemTagsSelected?.length) {
       replacements['userTagsSelected'] = user.permissions.itemTagsSelected
+      const tagCountExpr = d.jsonValueCountSubquery(d.ref('tags'), `${d.jsonEachValue()} IN (:userTagsSelected)`)
       if (user.permissions.selectedTagsNotAccessible) {
-        podcastWhere.push(Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), 0))
+        podcastWhere.push(Sequelize.where(Sequelize.literal(tagCountExpr), 0))
       } else {
         podcastWhere.push(
-          Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected))`), {
+          Sequelize.where(Sequelize.literal(tagCountExpr), {
             [Sequelize.Op.gte]: 1
           })
         )
@@ -53,7 +56,9 @@ module.exports = {
     const replacements = {}
 
     if (['genres', 'tags'].includes(group)) {
-      mediaWhere[group] = Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(${group}) WHERE json_valid(${group}) AND json_each.value = :filterValue)`), {
+      const d = getSqlDialect()
+      const groupColumn = d.ref(group)
+      mediaWhere[group] = Sequelize.where(Sequelize.literal(d.jsonValueCountSubquery(groupColumn, `${d.jsonEachValue()} = :filterValue`)), {
         [Sequelize.Op.gte]: 1
       })
       replacements.filterValue = value
@@ -76,23 +81,24 @@ module.exports = {
    * @returns {Sequelize.order}
    */
   getOrder(sortBy, sortDesc) {
+    const d = getSqlDialect()
     const dir = sortDesc ? 'DESC' : 'ASC'
     if (sortBy === 'addedAt') {
-      return [[Sequelize.literal('libraryItem.createdAt'), dir]]
+      return [[Sequelize.literal(d.ref('libraryItem.createdAt')), dir]]
     } else if (sortBy === 'size') {
-      return [[Sequelize.literal('libraryItem.size'), dir]]
+      return [[Sequelize.literal(d.ref('libraryItem.size')), dir]]
     } else if (sortBy === 'birthtimeMs') {
-      return [[Sequelize.literal('libraryItem.birthtime'), dir]]
+      return [[Sequelize.literal(d.ref('libraryItem.birthtime')), dir]]
     } else if (sortBy === 'mtimeMs') {
-      return [[Sequelize.literal('libraryItem.mtime'), dir]]
+      return [[Sequelize.literal(d.ref('libraryItem.mtime')), dir]]
     } else if (sortBy === 'media.metadata.author') {
       const nullDir = sortDesc ? 'DESC NULLS FIRST' : 'ASC NULLS LAST'
-      return [[Sequelize.literal(`\`podcast\`.\`author\` COLLATE NOCASE ${nullDir}`)]]
+      return [[Sequelize.literal(`${d.nocase(d.ref('podcast.author', { quoteSqlite: true }))} ${nullDir}`)]]
     } else if (sortBy === 'media.metadata.title') {
       if (global.ServerSettings.sortingIgnorePrefix) {
-        return [[Sequelize.literal('`libraryItem`.`titleIgnorePrefix` COLLATE NOCASE'), dir]]
+        return [[Sequelize.literal(d.nocase(d.ref('libraryItem.titleIgnorePrefix', { quoteSqlite: true }))), dir]]
       } else {
-        return [[Sequelize.literal('`libraryItem`.`title` COLLATE NOCASE'), dir]]
+        return [[Sequelize.literal(d.nocase(d.ref('libraryItem.title', { quoteSqlite: true }))), dir]]
       }
     } else if (sortBy === 'media.numTracks') {
       return [['numEpisodes', dir]]
@@ -302,7 +308,7 @@ module.exports = {
     if (sortBy === 'createdAt') {
       podcastEpisodeOrder.push(['createdAt', sortDesc ? 'DESC' : 'ASC'])
     } else if (sortBy === 'progress') {
-      podcastEpisodeOrder.push([Sequelize.literal('mediaProgresses.updatedAt'), sortDesc ? 'DESC' : 'ASC'])
+      podcastEpisodeOrder.push([Sequelize.literal(getSqlDialect().ref('mediaProgresses.updatedAt')), sortDesc ? 'DESC' : 'ASC'])
     }
 
     const userPermissionPodcastWhere = this.getUserPermissionPodcastWhereQuery(user)
@@ -359,12 +365,13 @@ module.exports = {
    * @returns {{podcast:object[], tags:object[]}}
    */
   async search(user, library, query, limit, offset) {
+    const d = getSqlDialect()
     const userPermissionPodcastWhere = this.getUserPermissionPodcastWhereQuery(user)
 
     const textSearchQuery = await Database.createTextSearchQuery(query)
 
-    const matchTitle = textSearchQuery.matchExpression('podcast.title')
-    const matchAuthor = textSearchQuery.matchExpression('podcast.author')
+    const matchTitle = d.adaptMatchExpression(textSearchQuery.matchExpression(d.ref('podcast.title')))
+    const matchAuthor = d.adaptMatchExpression(textSearchQuery.matchExpression(d.ref('podcast.author')))
 
     // Search title, author, itunesId, itunesArtistId
     const podcasts = await Database.podcastModel.findAll({
@@ -417,7 +424,7 @@ module.exports = {
     // Search podcast episode title
     const podcastEpisodes = await Database.podcastEpisodeModel.findAll({
       where: [
-        Sequelize.literal(textSearchQuery.matchExpression('podcastEpisode.title')),
+        Sequelize.literal(d.adaptMatchExpression(textSearchQuery.matchExpression(d.ref('podcastEpisode.title')))),
         {
           '$podcast.libraryItem.libraryId$': library.id
         }
@@ -451,11 +458,21 @@ module.exports = {
       })
     }
 
-    const matchJsonValue = textSearchQuery.matchExpression('json_each.value')
+    const matchJsonValue = d.adaptMatchExpression(textSearchQuery.matchExpression(d.jsonEachValue()))
+
+    const buildJsonSearchSql = (column) =>
+      d.buildJsonValueCountQuery({
+        column: d.ref(`p.${column}`),
+        alias: 'numItems',
+        matchExpression: matchJsonValue,
+        orderBy: d.orderByAlias('numItems', 'DESC'),
+        fromTable: 'podcasts',
+        fromAlias: 'p'
+      })
 
     // Search tags
     const tagMatches = []
-    const [tagResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.tags) WHERE json_valid(p.tags) AND ${matchJsonValue} AND p.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC LIMIT :limit OFFSET :offset;`, {
+    const [tagResults] = await Database.sequelize.query(`${buildJsonSearchSql('tags')} LIMIT :limit OFFSET :offset;`, {
       replacements: {
         libraryId: library.id,
         limit,
@@ -472,7 +489,7 @@ module.exports = {
 
     // Search genres
     const genreMatches = []
-    const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.genres) WHERE json_valid(p.genres) AND ${matchJsonValue} AND p.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC LIMIT :limit OFFSET :offset;`, {
+    const [genreResults] = await Database.sequelize.query(`${buildJsonSearchSql('genres')} LIMIT :limit OFFSET :offset;`, {
       replacements: {
         libraryId: library.id,
         limit,
@@ -563,21 +580,22 @@ module.exports = {
    * @returns {Promise<{ totalSize:number, totalDuration:number, numAudioFiles:number, totalItems:number}>}
    */
   async getPodcastLibraryStats(libraryId) {
-    const [sizeResults] = await Database.sequelize.query(`SELECT SUM(li.size) AS totalSize FROM libraryItems li WHERE li.mediaType = "podcast" AND li.libraryId = :libraryId;`, {
+    const d = getSqlDialect()
+    const [sizeResults] = await Database.sequelize.query(`SELECT SUM(${d.ref('li.size')}) AS ${d.alias('totalSize')} FROM ${d.table('libraryItems')} li WHERE ${d.ref('li.mediaType')} = ${d.str('podcast')} AND ${d.ref('li.libraryId')} = :libraryId;`, {
       replacements: {
         libraryId
       }
     })
-    const [statResults] = await Database.sequelize.query(`SELECT SUM(json_extract(pe.audioFile, '$.duration')) AS totalDuration, COUNT(DISTINCT(li.id)) AS totalItems, COUNT(pe.id) AS numAudioFiles FROM libraryItems li, podcasts p LEFT OUTER JOIN podcastEpisodes pe ON pe.podcastId = p.id WHERE p.id = li.mediaId AND li.libraryId = :libraryId;`, {
+    const [statResults] = await Database.sequelize.query(`SELECT SUM(${d.jsonExtractNumber(d.ref('pe.audioFile'), '$.duration')}) AS ${d.alias('totalDuration')}, COUNT(DISTINCT(${d.ref('li.id')})) AS ${d.alias('totalItems')}, COUNT(${d.ref('pe.id')}) AS ${d.alias('numAudioFiles')} FROM ${d.table('libraryItems')} li, ${d.table('podcasts')} p LEFT OUTER JOIN ${d.table('podcastEpisodes')} pe ON ${d.ref('pe.podcastId')} = ${d.ref('p.id')} WHERE ${d.ref('p.id')} = ${d.ref('li.mediaId')} AND ${d.ref('li.libraryId')} = :libraryId;`, {
       replacements: {
         libraryId
       }
     })
     return {
-      totalDuration: statResults?.[0]?.totalDuration || 0,
-      numAudioFiles: statResults?.[0]?.numAudioFiles || 0,
-      totalItems: statResults?.[0]?.totalItems || 0,
-      totalSize: sizeResults?.[0]?.totalSize || 0
+      totalDuration: Number(statResults?.[0]?.totalDuration || 0),
+      numAudioFiles: Number(statResults?.[0]?.numAudioFiles || 0),
+      totalItems: Number(statResults?.[0]?.totalItems || 0),
+      totalSize: Number(sizeResults?.[0]?.totalSize || 0)
     }
   },
 
@@ -587,8 +605,15 @@ module.exports = {
    * @returns {{genre:string, count:number}[]}
    */
   async getGenresWithCount(libraryId) {
+    const d = getSqlDialect()
     const genres = []
-    const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS numItems FROM podcasts p, libraryItems li, json_each(p.genres) WHERE json_valid(p.genres) AND p.id = li.mediaId AND li.libraryId = :libraryId GROUP BY value ORDER BY numItems DESC;`, {
+    const [genreResults] = await Database.sequelize.query(`${d.buildJsonValueCountQuery({
+      column: d.ref('p.genres'),
+      alias: 'numItems',
+      orderBy: d.orderByAlias('numItems', 'DESC'),
+      fromTable: 'podcasts',
+      fromAlias: 'p'
+    })};`, {
       replacements: {
         libraryId
       },
@@ -610,8 +635,9 @@ module.exports = {
    * @returns {Promise<{ id:string, title:string, duration:number }[]>}
    */
   async getLongestPodcasts(libraryId, limit) {
+    const d = getSqlDialect()
     const podcasts = await Database.podcastModel.findAll({
-      attributes: ['id', 'title', [Sequelize.literal(`(SELECT SUM(json_extract(pe.audioFile, '$.duration')) FROM podcastEpisodes pe WHERE pe.podcastId = podcast.id)`), 'duration']],
+      attributes: ['id', 'title', [Sequelize.literal(`(SELECT SUM(${d.jsonExtractNumber(d.ref('pe.audioFile'), '$.duration')}) FROM ${d.table('podcastEpisodes')} pe WHERE ${d.ref('pe.podcastId')} = ${d.ref('podcast.id')})`), 'duration']],
       include: {
         model: Database.libraryItemModel,
         attributes: ['id', 'libraryId'],

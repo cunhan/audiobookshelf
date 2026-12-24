@@ -1,7 +1,9 @@
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
+
 /**
  * @typedef MigrationContext
  * @property {import('sequelize').QueryInterface} queryInterface - a suquelize QueryInterface object.
- * @property {import('../Logger')} logger - a Logger object.
+ * @property {import('../Logger')} logger - A Logger object.
  *
  * @typedef MigrationOptions
  * @property {MigrationContext} context - an object containing the migration context.
@@ -15,15 +17,24 @@
  * @returns {Promise<void>} - A promise that resolves when the migration is complete.
  */
 async function up({ context: { queryInterface, logger } }) {
+  const d = getSqlDialect()
+  const seriesTable = d.table('series')
+  const bookSeriesTable = d.table('bookSeries')
+
   // Upwards migration script
   logger.info('[2.15.0 migration] UPGRADE BEGIN: 2.15.0-series-column-unique ')
 
   // Run reindex nocase to fix potential corruption issues due to the bad sqlite extension introduced in v2.12.0
-  logger.info('[2.15.0 migration] Reindexing NOCASE indices to fix potential hidden corruption issues')
-  await queryInterface.sequelize.query('REINDEX NOCASE;')
+  const reindexSql = d.reindexNocaseSql()
+  if (reindexSql) {
+    logger.info('[2.15.0 migration] Reindexing NOCASE indices to fix potential hidden corruption issues')
+    await queryInterface.sequelize.query(reindexSql)
+  } else {
+    logger.info('[2.15.0 migration] Skipping REINDEX NOCASE (PostgreSQL has no NOCASE collation)')
+  }
 
   // Check if the unique index already exists
-  const seriesIndexes = await queryInterface.showIndex('Series')
+  const seriesIndexes = await queryInterface.showIndex('series')
   if (seriesIndexes.some((index) => index.name === 'unique_series_name_per_library')) {
     logger.info('[2.15.0 migration] Unique index on Series.name and Series.libraryId already exists')
     logger.info('[2.15.0 migration] UPGRADE END: 2.15.0-series-column-unique ')
@@ -40,10 +51,10 @@ async function up({ context: { queryInterface, logger } }) {
 
   // Use the queryInterface to get the series table and find duplicates in the `name` and `libraryId` column
   const [duplicates] = await queryInterface.sequelize.query(`
-    SELECT name, libraryId
-    FROM Series
-    GROUP BY name, libraryId
-    HAVING COUNT(name) > 1
+    SELECT ${d.ref('name')}, ${d.ref('libraryId')}
+    FROM ${seriesTable}
+    GROUP BY ${d.ref('name')}, ${d.ref('libraryId')}
+    HAVING COUNT(${d.ref('name')}) > 1
   `)
 
   // Print out how many duplicates were found
@@ -57,15 +68,15 @@ async function up({ context: { queryInterface, logger } }) {
     // Determine any duplicate book IDs in the `bookSeries` table for the same series
     const [duplicateBookIds] = await queryInterface.sequelize.query(
       `
-        SELECT bookId
-        FROM BookSeries
-        WHERE seriesId IN (
-          SELECT id
-          FROM Series
-          WHERE name = :name AND libraryId = :libraryId
+        SELECT ${d.ref('bookId')}
+        FROM ${bookSeriesTable}
+        WHERE ${d.ref('seriesId')} IN (
+          SELECT ${d.ref('id')}
+          FROM ${seriesTable}
+          WHERE ${d.ref('name')} = :name AND ${d.ref('libraryId')} = :libraryId
         )
-        GROUP BY bookId
-        HAVING COUNT(bookId) > 1
+        GROUP BY ${d.ref('bookId')}
+        HAVING COUNT(${d.ref('bookId')}) > 1
         `,
       {
         replacements: {
@@ -81,15 +92,15 @@ async function up({ context: { queryInterface, logger } }) {
       // Get all rows of `BookSeries` table that have the same `bookId` and `seriesId`. Sort by `sequence` with nulls sorted last
       const [duplicateBookSeries] = await queryInterface.sequelize.query(
         `
-            SELECT id
-            FROM BookSeries
-            WHERE bookId = :bookId
-            AND seriesId IN (
-              SELECT id
-              FROM Series
-              WHERE name = :name AND libraryId = :libraryId
+            SELECT ${d.ref('id')}
+            FROM ${bookSeriesTable}
+            WHERE ${d.ref('bookId')} = :bookId
+            AND ${d.ref('seriesId')} IN (
+              SELECT ${d.ref('id')}
+              FROM ${seriesTable}
+              WHERE ${d.ref('name')} = :name AND ${d.ref('libraryId')} = :libraryId
             )
-            ORDER BY sequence NULLS LAST
+            ORDER BY ${d.ref('sequence')} NULLS LAST
             `,
         {
           replacements: {
@@ -107,8 +118,8 @@ async function up({ context: { queryInterface, logger } }) {
       if (duplicateBookSeries.length > 0) {
         const [deletedBookSeries] = await queryInterface.sequelize.query(
           `
-              DELETE FROM BookSeries
-              WHERE id IN (:ids)
+              DELETE FROM ${bookSeriesTable}
+              WHERE ${d.ref('id')} IN (:ids)
               `,
           {
             replacements: {
@@ -123,10 +134,10 @@ async function up({ context: { queryInterface, logger } }) {
     // Get all the most recent series which matches the `name` and `libraryId`
     const [mostRecentSeries] = await queryInterface.sequelize.query(
       `
-        SELECT id
-        FROM Series
-        WHERE name = :name AND libraryId = :libraryId
-        ORDER BY updatedAt DESC
+        SELECT ${d.ref('id')}
+        FROM ${seriesTable}
+        WHERE ${d.ref('name')} = :name AND ${d.ref('libraryId')} = :libraryId
+        ORDER BY ${d.ref('updatedAt')} DESC
         LIMIT 1
         `,
       {
@@ -142,13 +153,13 @@ async function up({ context: { queryInterface, logger } }) {
       // Update all BookSeries records for this series to point to the most recent series
       const [seriesUpdated] = await queryInterface.sequelize.query(
         `
-          UPDATE BookSeries
-          SET seriesId = :mostRecentSeriesId
-          WHERE seriesId IN (
-            SELECT id
-            FROM Series
-            WHERE name = :name AND libraryId = :libraryId
-            AND id != :mostRecentSeriesId
+          UPDATE ${bookSeriesTable}
+          SET ${d.ref('seriesId')} = :mostRecentSeriesId
+          WHERE ${d.ref('seriesId')} IN (
+            SELECT ${d.ref('id')}
+            FROM ${seriesTable}
+            WHERE ${d.ref('name')} = :name AND ${d.ref('libraryId')} = :libraryId
+            AND ${d.ref('id')} != :mostRecentSeriesId
           )
           `,
         {
@@ -163,9 +174,9 @@ async function up({ context: { queryInterface, logger } }) {
       // Delete the older series
       const seriesDeleted = await queryInterface.sequelize.query(
         `
-          DELETE FROM Series
-          WHERE name = :name AND libraryId = :libraryId
-          AND id != :mostRecentSeriesId
+          DELETE FROM ${seriesTable}
+          WHERE ${d.ref('name')} = :name AND ${d.ref('libraryId')} = :libraryId
+          AND ${d.ref('id')} != :mostRecentSeriesId
           `,
         {
           replacements: {
@@ -181,7 +192,7 @@ async function up({ context: { queryInterface, logger } }) {
   logger.info(`[2.15.0 migration] Deduplication complete`)
 
   // Create a unique index based on the name and library ID for the `Series` table
-  await queryInterface.addIndex('Series', ['name', 'libraryId'], {
+  await queryInterface.addIndex('series', ['name', 'libraryId'], {
     unique: true,
     name: 'unique_series_name_per_library'
   })
@@ -201,7 +212,7 @@ async function down({ context: { queryInterface, logger } }) {
   logger.info('[2.15.0 migration] DOWNGRADE BEGIN: 2.15.0-series-column-unique ')
 
   // Remove the unique index
-  await queryInterface.removeIndex('Series', 'unique_series_name_per_library')
+  await queryInterface.removeIndex('series', 'unique_series_name_per_library')
   logger.info('[2.15.0 migration] Removed unique index on Series.name and Series.libraryId')
 
   logger.info('[2.15.0 migration] DOWNGRADE END: 2.15.0-series-column-unique ')

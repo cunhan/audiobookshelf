@@ -9,6 +9,7 @@ const fileUtils = require('../utils/fileUtils')
 const scanUtils = require('../utils/scandir')
 const { LogLevel, ScanResult } = require('../utils/constants')
 const libraryFilters = require('../utils/queries/libraryFilters')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 const TaskManager = require('../managers/TaskManager')
 const LibraryItemScanner = require('./LibraryItemScanner')
 const LibraryScan = require('./LibraryScan')
@@ -674,12 +675,14 @@ async function findLibraryItemByItemToFileInoMatch(libraryId, fullPath, isSingle
   // check if it was moved from another folder by comparing the ino to the library files
   const ino = await fileUtils.getIno(fullPath)
   if (!ino) return null
+  const d = getSqlDialect()
+  const inoMatch = `(SELECT count(*) FROM ${d.jsonEachFrom(d.ref('libraryFiles'))} WHERE ${d.jsonEachValueIsObject()} AND ${d.jsonArrowText(d.jsonEachValue(), '$.ino')} = :inode)`
   const existingLibraryItem = await Database.libraryItemModel.findOneExpanded(
     [
       {
         libraryId: libraryId
       },
-      sequelize.where(sequelize.literal('(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(json_each.value) AND json_each.value->>"$.ino" = :inode)'), {
+      sequelize.where(sequelize.literal(inoMatch), {
         [sequelize.Op.gt]: 0
       })
     ],

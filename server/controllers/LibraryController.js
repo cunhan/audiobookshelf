@@ -22,6 +22,7 @@ const RssFeedManager = require('../managers/RssFeedManager')
 
 const libraryFilters = require('../utils/queries/libraryFilters')
 const libraryItemsPodcastFilters = require('../utils/queries/libraryItemsPodcastFilters')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 const authorFilters = require('../utils/queries/authorFilters')
 const zipHelpers = require('../utils/zipHelpers')
 
@@ -1040,10 +1041,11 @@ class LibraryController {
     let limit = isPaginated ? payload.limit : undefined
     let order = undefined
     const direction = payload.sortDesc ? 'DESC' : 'ASC'
+    const d = getSqlDialect()
     if (payload.sortBy === 'name') {
-      order = [[Sequelize.literal('name COLLATE NOCASE'), direction]]
+      order = [[Sequelize.literal(d.nocase('name')), direction]]
     } else if (payload.sortBy === 'lastFirst') {
-      order = [[Sequelize.literal('lastFirst COLLATE NOCASE'), direction]]
+      order = [[Sequelize.literal(d.nocase('lastFirst')), direction]]
     } else if (payload.sortBy === 'addedAt') {
       order = [['createdAt', direction]]
     } else if (payload.sortBy === 'updatedAt') {
@@ -1110,9 +1112,10 @@ class LibraryController {
    * @param {Response} res
    */
   async getNarrators(req, res) {
+    const d = getSqlDialect()
     // Get all books with narrators
     const booksWithNarrators = await Database.bookModel.findAll({
-      where: Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('narrators')), {
+      where: Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('narrators', { quoteSqlite: true }))), {
         [Sequelize.Op.gt]: 0
       }),
       include: {
@@ -1338,15 +1341,17 @@ class LibraryController {
       return res.sendStatus(403)
     }
 
+    const d = getSqlDialect()
     const fileExt = req.query.ext === 'abs' ? 'abs' : 'json'
     const metadataFilename = `metadata.${fileExt}`
+    const metadataFileMatch = d.jsonValueCountSubquery(d.ref('libraryFiles'), `${d.jsonExtractText(d.jsonEachValue(), '$.metadata.filename')} = ${d.str(metadataFilename)}`)
     const libraryItemsWithMetadata = await Database.libraryItemModel.findAll({
       attributes: ['id', 'libraryFiles'],
       where: [
         {
           libraryId: req.library.id
         },
-        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(libraryFiles) AND json_extract(json_each.value, "$.metadata.filename") = "${metadataFilename}")`), {
+        Sequelize.where(Sequelize.literal(metadataFileMatch), {
           [Sequelize.Op.gte]: 1
         })
       ]

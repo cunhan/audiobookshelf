@@ -3,6 +3,7 @@ const { Sequelize, DataTypes } = require('sequelize')
 const semver = require('semver')
 const path = require('path')
 const Module = require('module')
+const { spawn } = require('child_process')
 const fs = require('../libs/fsExtra')
 const Logger = require('../Logger')
 
@@ -89,43 +90,136 @@ class MigrationManager {
 
     // Only proceed with migration if there are migrations to run
     if (migrationsToRun.length > 0) {
-      const originalDbPath = path.join(this.configPath, 'absdatabase.sqlite')
-      const backupDbPath = path.join(this.configPath, 'absdatabase.backup.sqlite')
-      try {
-        Logger.info(`[MigrationManager] Migrating database ${migrationDirection} to version ${this.serverVersion}`)
-        Logger.info(`[MigrationManager] Migrations to run: ${migrationsToRun.join(', ')}`)
-        // Create a backup copy of the SQLite database before starting migrations
-        await fs.copy(originalDbPath, backupDbPath)
-        Logger.info('Created a backup of the original database.')
+      if (this.isPostgres()) {
+        await this.runMigrationsPostgres(migrationDirection, migrationsToRun)
+      } else {
+        const originalDbPath = path.join(this.configPath, 'absdatabase.sqlite')
+        const backupDbPath = path.join(this.configPath, 'absdatabase.backup.sqlite')
+        try {
+          Logger.info(`[MigrationManager] Migrating database ${migrationDirection} to version ${this.serverVersion}`)
+          Logger.info(`[MigrationManager] Migrations to run: ${migrationsToRun.join(', ')}`)
+          // Create a backup copy of the SQLite database before starting migrations
+          await fs.copy(originalDbPath, backupDbPath)
+          Logger.info('Created a backup of the original database.')
 
-        // Run migrations
-        await this.umzug[migrationDirection]({ migrations: migrationsToRun, rerun: 'ALLOW' })
+          // Run migrations
+          await this.umzug[migrationDirection]({ migrations: migrationsToRun, rerun: 'ALLOW' })
 
-        // Clean up the backup
-        await fs.remove(backupDbPath)
+          // Clean up the backup
+          await fs.remove(backupDbPath)
 
-        Logger.info('[MigrationManager] Migrations successfully applied to the original database.')
-      } catch (error) {
-        Logger.error('[MigrationManager] Migration failed:', error)
+          Logger.info('[MigrationManager] Migrations successfully applied to the original database.')
+        } catch (error) {
+          Logger.error('[MigrationManager] Migration failed:', error)
 
-        await this.sequelize.close()
+          await this.sequelize.close()
 
-        // Step 3: If migration fails, save the failed original and restore the backup
-        const failedDbPath = path.join(this.configPath, 'absdatabase.failed.sqlite')
-        await fs.move(originalDbPath, failedDbPath, { overwrite: true })
-        Logger.info('[MigrationManager] Saved the failed database as absdatabase.failed.sqlite.')
+          // Step 3: If migration fails, save the failed original and restore the backup
+          const failedDbPath = path.join(this.configPath, 'absdatabase.failed.sqlite')
+          await fs.move(originalDbPath, failedDbPath, { overwrite: true })
+          Logger.info('[MigrationManager] Saved the failed database as absdatabase.failed.sqlite.')
 
-        await fs.move(backupDbPath, originalDbPath, { overwrite: true })
-        Logger.info('[MigrationManager] Restored the original database from the backup.')
+          await fs.move(backupDbPath, originalDbPath, { overwrite: true })
+          Logger.info('[MigrationManager] Restored the original database from the backup.')
 
-        Logger.info('[MigrationManager] Migration failed. Exiting Audiobookshelf with code 1.')
-        process.exit(1)
+          Logger.info('[MigrationManager] Migration failed. Exiting Audiobookshelf with code 1.')
+          process.exit(1)
+        }
       }
     } else {
       Logger.info('[MigrationManager] No migrations to run.')
     }
 
     await this.updateDatabaseVersion()
+  }
+
+  isPostgres() {
+    return this.sequelize.getDialect() === 'postgres'
+  }
+
+  /**
+   * Run migrations on PostgreSQL.
+   * SQLite backup/restore works on the database file; PostgreSQL has no such file.
+   * Instead, take a logical backup with pg_dump (when available) and keep the
+   * database intact on failure so the error can be fixed and the migration retried.
+   *
+   * @param {'up'|'down'} direction
+   * @param {string[]} migrationsToRun
+   */
+  async runMigrationsPostgres(direction, migrationsToRun) {
+    Logger.info(`[MigrationManager] Migrating database ${direction} to version ${this.serverVersion}`)
+    Logger.info(`[MigrationManager] Migrations to run: ${migrationsToRun.join(', ')}`)
+
+    let backupPath = null
+    try {
+      backupPath = await this.createPostgresBackup()
+    } catch (error) {
+      Logger.warn(`[MigrationManager] Could not create PostgreSQL backup; continuing without backup.`, error.message || error)
+    }
+
+    try {
+      await this.umzug[direction]({ migrations: migrationsToRun, rerun: 'ALLOW' })
+      Logger.info('[MigrationManager] Migrations successfully applied to the PostgreSQL database.')
+      if (backupPath) {
+        await fs.remove(backupPath)
+        Logger.info(`[MigrationManager] Removed PostgreSQL backup file "${backupPath}"`)
+      }
+    } catch (error) {
+      Logger.error('[MigrationManager] Migration failed on PostgreSQL:', error)
+      if (backupPath) {
+        Logger.error(`[MigrationManager] PostgreSQL migration failed. Backup kept at "${backupPath}" for manual restore (psql "<connection>" -f "${backupPath}").`)
+      } else {
+        Logger.error('[MigrationManager] PostgreSQL migration failed and no backup file was created. Inspect the database state before restarting.')
+      }
+      throw new Error('PostgreSQL migration failed', { cause: error })
+    }
+  }
+
+  /**
+   * Create a plain SQL dump of the PostgreSQL database using pg_dump.
+   * Returns the backup file path. Throws when pg_dump is unavailable or fails;
+   * the caller decides whether a missing backup is fatal for the migration run.
+   * The binary can be overridden with PG_DUMP_PATH; password is passed via PGPASSWORD.
+   *
+   * @returns {Promise<string>}
+   */
+  async createPostgresBackup() {
+    const pgDumpPath = process.env.PG_DUMP_PATH || 'pg_dump'
+    const backupPath = path.join(this.configPath, 'absdatabase.pgbackup.sql')
+    const config = this.sequelize.config || {}
+
+    const args = [
+      '--format=plain',
+      '--encoding=UTF8',
+      '--no-owner',
+      '--no-privileges',
+      '--clean',
+      '--if-exists',
+      '--file', backupPath
+    ]
+    if (config.host) args.push('--host', String(config.host))
+    if (config.port) args.push('--port', String(config.port))
+    if (config.username) args.push('--username', String(config.username))
+    if (config.database) args.push('--dbname', String(config.database))
+
+    const env = { ...process.env }
+    if (config.password) env.PGPASSWORD = String(config.password)
+
+    Logger.info(`[MigrationManager] Creating PostgreSQL backup at "${backupPath}"`)
+    await new Promise((resolve, reject) => {
+      const child = spawn(pgDumpPath, args, { env, windowsHide: true })
+      let stderr = ''
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk.toString()
+      })
+      child.on('error', reject)
+      child.on('close', (code) => {
+        if (code === 0) return resolve()
+        reject(new Error(`${pgDumpPath} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ''}`))
+      })
+    })
+    Logger.info('[MigrationManager] PostgreSQL backup created.')
+    return backupPath
   }
 
   async initUmzug(umzugStorage = new SequelizeStorage({ sequelize: this.sequelize })) {
@@ -185,17 +279,27 @@ class MigrationManager {
     })
   }
 
+  /**
+   * Quote the migrationsMeta table name for the active dialect.
+   * Sequelize query replacements would turn `:migrationsMeta` into a single-quoted
+   * string literal, which PostgreSQL rejects in a FROM/INTO position.
+   *
+   * @returns {string}
+   */
+  getMigrationsMetaTableSql() {
+    return this.sequelize.getQueryInterface().quoteIdentifier(MigrationManager.MIGRATIONS_META_TABLE)
+  }
+
   async fetchVersionsFromDatabase() {
     await this.checkOrCreateMigrationsMetaTable()
+    const metaTable = this.getMigrationsMetaTableSql()
 
-    const [{ version }] = await this.sequelize.query("SELECT value as version FROM :migrationsMeta WHERE key = 'version'", {
-      replacements: { migrationsMeta: MigrationManager.MIGRATIONS_META_TABLE },
+    const [{ version }] = await this.sequelize.query(`SELECT value as version FROM ${metaTable} WHERE key = 'version'`, {
       type: Sequelize.QueryTypes.SELECT
     })
     this.databaseVersion = version
 
-    const [{ maxVersion }] = await this.sequelize.query("SELECT value as maxVersion FROM :migrationsMeta WHERE key = 'maxVersion'", {
-      replacements: { migrationsMeta: MigrationManager.MIGRATIONS_META_TABLE },
+    const [{ maxVersion }] = await this.sequelize.query(`SELECT value as "maxVersion" FROM ${metaTable} WHERE key = 'maxVersion'`, {
       type: Sequelize.QueryTypes.SELECT
     })
     this.maxVersion = maxVersion
@@ -203,12 +307,12 @@ class MigrationManager {
 
   async checkOrCreateMigrationsMetaTable() {
     const queryInterface = this.sequelize.getQueryInterface()
+    const metaTable = this.getMigrationsMetaTableSql()
     let migrationsMetaTableExists = await queryInterface.tableExists(MigrationManager.MIGRATIONS_META_TABLE)
 
     // If the table exists, check that the `version` and `maxVersion` rows exist
     if (migrationsMetaTableExists) {
-      const [{ count }] = await this.sequelize.query("SELECT COUNT(*) as count FROM :migrationsMeta WHERE key IN ('version', 'maxVersion')", {
-        replacements: { migrationsMeta: MigrationManager.MIGRATIONS_META_TABLE },
+      const [{ count }] = await this.sequelize.query(`SELECT COUNT(*) as count FROM ${metaTable} WHERE key IN ('version', 'maxVersion')`, {
         type: Sequelize.QueryTypes.SELECT
       })
       if (count < 2) {
@@ -236,8 +340,8 @@ class MigrationManager {
           allowNull: false
         }
       })
-      await this.sequelize.query("INSERT INTO :migrationsMeta (key, value) VALUES ('version', :version), ('maxVersion', '0.0.0')", {
-        replacements: { version: this.isDatabaseNew ? this.serverVersion : '0.0.0', migrationsMeta: MigrationManager.MIGRATIONS_META_TABLE },
+      await this.sequelize.query(`INSERT INTO ${metaTable} (key, value) VALUES ('version', :version), ('maxVersion', '0.0.0')`, {
+        replacements: { version: this.isDatabaseNew ? this.serverVersion : '0.0.0' },
         type: Sequelize.QueryTypes.INSERT
       })
       Logger.debug(`[MigrationManager] Created migrationsMeta table: "${MigrationManager.MIGRATIONS_META_TABLE}"`)
@@ -294,8 +398,8 @@ class MigrationManager {
 
   async updateMaxVersion() {
     try {
-      await this.sequelize.query("UPDATE :migrationsMeta SET value = :maxVersion WHERE key = 'maxVersion'", {
-        replacements: { maxVersion: this.serverVersion, migrationsMeta: MigrationManager.MIGRATIONS_META_TABLE },
+      await this.sequelize.query(`UPDATE ${this.getMigrationsMetaTableSql()} SET value = :maxVersion WHERE key = 'maxVersion'`, {
+        replacements: { maxVersion: this.serverVersion },
         type: Sequelize.QueryTypes.UPDATE
       })
     } catch (error) {
@@ -306,8 +410,8 @@ class MigrationManager {
 
   async updateDatabaseVersion() {
     try {
-      await this.sequelize.query("UPDATE :migrationsMeta SET value = :version WHERE key = 'version'", {
-        replacements: { version: this.serverVersion, migrationsMeta: MigrationManager.MIGRATIONS_META_TABLE },
+      await this.sequelize.query(`UPDATE ${this.getMigrationsMetaTableSql()} SET value = :version WHERE key = 'version'`, {
+        replacements: { version: this.serverVersion },
         type: Sequelize.QueryTypes.UPDATE
       })
     } catch (error) {

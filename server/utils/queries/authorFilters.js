@@ -1,5 +1,6 @@
 const Sequelize = require('sequelize')
 const Database = require('../../Database')
+const { getSqlDialect } = require('./sqlDialect')
 
 module.exports = {
   /**
@@ -60,13 +61,14 @@ module.exports = {
    * @returns {Promise<Object[]>} oldAuthor with numBooks
    */
   async search(libraryId, query, limit, offset) {
+    const d = getSqlDialect()
     const matchAuthor = query.matchExpression('name')
     const authors = await Database.authorModel.findAll({
       where: {
         [Sequelize.Op.and]: [Sequelize.literal(matchAuthor), { libraryId }]
       },
       attributes: {
-        include: [[Sequelize.literal('(SELECT count(*) FROM bookAuthors ba WHERE ba.authorId = author.id)'), 'numBooks']]
+        include: [[Sequelize.literal(`(SELECT count(*) FROM ${d.table('bookAuthors')} ba WHERE ${d.ref('ba.authorId')} = ${d.ref('author.id')})`), 'numBooks']]
       },
       limit,
       offset

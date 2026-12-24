@@ -8,6 +8,7 @@ const Database = require('../Database')
 const Watcher = require('../Watcher')
 
 const libraryItemFilters = require('../utils/queries/libraryItemFilters')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 const patternValidation = require('../libs/nodeCron/pattern-validation')
 const { isObject, getTitleIgnorePrefix } = require('../utils/index')
 const { sanitizeFilename } = require('../utils/fileUtils')
@@ -283,10 +284,11 @@ class MiscController {
       return res.sendStatus(403)
     }
 
+    const d = getSqlDialect()
     const tags = []
     const books = await Database.bookModel.findAll({
       attributes: ['tags'],
-      where: Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('tags')), {
+      where: Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('tags', { quoteSqlite: true }))), {
         [Sequelize.Op.gt]: 0
       })
     })
@@ -298,7 +300,7 @@ class MiscController {
 
     const podcasts = await Database.podcastModel.findAll({
       attributes: ['tags'],
-      where: Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('tags')), {
+      where: Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('tags', { quoteSqlite: true }))), {
         [Sequelize.Op.gt]: 0
       })
     })
@@ -421,10 +423,11 @@ class MiscController {
       Logger.error(`[MiscController] Non-admin user "${req.user.username}" attempted to getAllGenres`)
       return res.sendStatus(403)
     }
+    const d = getSqlDialect()
     const genres = []
     const books = await Database.bookModel.findAll({
       attributes: ['genres'],
-      where: Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('genres')), {
+      where: Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('genres', { quoteSqlite: true }))), {
         [Sequelize.Op.gt]: 0
       })
     })
@@ -436,7 +439,7 @@ class MiscController {
 
     const podcasts = await Database.podcastModel.findAll({
       attributes: ['genres'],
-      where: Sequelize.where(Sequelize.fn('json_array_length', Sequelize.col('genres')), {
+      where: Sequelize.where(Sequelize.literal(d.jsonArrayLength(d.ref('genres', { quoteSqlite: true }))), {
         [Sequelize.Op.gt]: 0
       })
     })

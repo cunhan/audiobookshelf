@@ -15,6 +15,7 @@ const is = require('./libs/requestIp/isJs')
 const fileUtils = require('./utils/fileUtils')
 const { toNumber } = require('./utils/index')
 const Logger = require('./Logger')
+const { getSqlDialect } = require('./utils/queries/sqlDialect')
 
 const Auth = require('./Auth')
 const Watcher = require('./Watcher')
@@ -478,7 +479,8 @@ class Server {
 
     // Remove series from hide from continue listening that no longer exist
     try {
-      const users = await Database.sequelize.query(`SELECT u.id, u.username, u.extraData, json_group_array(value) AS seriesIdsToRemove FROM users u, json_each(u.extraData->"seriesHideFromContinueListening") LEFT JOIN series se ON se.id = value WHERE se.id IS NULL GROUP BY u.id;`, {
+      const d = getSqlDialect()
+      const users = await Database.sequelize.query(`SELECT ${d.ref('u.id')}, ${d.ref('u.username')}, ${d.ref('u.extraData')}, ${d.jsonArrayAgg(d.jsonEachValue())} AS ${d.alias('seriesIdsToRemove')} FROM ${d.table('users')} u, ${d.jsonEachFrom(d.jsonArrowText(d.ref('u.extraData'), '$.seriesHideFromContinueListening'))} LEFT JOIN ${d.table('series')} se ON ${d.castText(d.ref('se.id'))} = ${d.jsonEachValue()} WHERE ${d.ref('se.id')} IS NULL GROUP BY ${d.ref('u.id')};`, {
         model: Database.userModel,
         type: Sequelize.QueryTypes.SELECT
       })

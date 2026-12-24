@@ -5,6 +5,7 @@ const Logger = require('../../Logger')
 const fs = require('../../libs/fsExtra')
 const oldDbFiles = require('./oldDbFiles')
 const parseNameString = require('../parsers/parseNameString')
+const { getSqlDialect } = require('../queries/sqlDialect')
 
 const oldDbIdMap = {
   users: {},
@@ -1594,6 +1595,7 @@ async function migrationPatch2Authors(ctx, offset = 0) {
  * @param {number} offset
  */
 async function migrationPatch2BookAuthors(ctx, offset = 0) {
+  const d = getSqlDialect()
   const bookAuthors = await ctx.models.bookAuthor.findAll({
     include: {
       model: ctx.models.author
@@ -1607,13 +1609,13 @@ async function migrationPatch2BookAuthors(ctx, offset = 0) {
   for (const bookAuthor of bookAuthors) {
     if (bookAuthor.author?.createdAt) {
       const dateString = bookAuthor.author.createdAt.toISOString().replace('T', ' ').replace('Z', '')
-      bulkUpdateItems.push(`("${bookAuthor.id}","${dateString}")`)
+      bulkUpdateItems.push(`(${d.stringLiteral(bookAuthor.id)},${d.stringLiteral(dateString)})`)
     }
   }
 
   if (bulkUpdateItems.length) {
     Logger.info(`[dbMigration] Migration patch 2.3.3+ - patching ${bulkUpdateItems.length} bookAuthors`)
-    await ctx.sequelize.query(`INSERT INTO bookAuthors ('id','createdAt') VALUES ${bulkUpdateItems.join(',')} ON CONFLICT(id) DO UPDATE SET 'createdAt' = EXCLUDED.createdAt;`)
+    await ctx.sequelize.query(`INSERT INTO ${d.table('bookAuthors')} (${d.ident('id')},${d.ident('createdAt')}) VALUES ${bulkUpdateItems.join(',')} ON CONFLICT(${d.ref('id')}) DO UPDATE SET ${d.ident('createdAt')} = EXCLUDED.${d.ref('createdAt')};`)
   }
 
   if (bookAuthors.length < 500) {
@@ -1629,6 +1631,7 @@ async function migrationPatch2BookAuthors(ctx, offset = 0) {
  * @param {number} offset
  */
 async function migrationPatch2BookSeries(ctx, offset = 0) {
+  const d = getSqlDialect()
   const allBookSeries = await ctx.models.bookSeries.findAll({
     include: {
       model: ctx.models.series
@@ -1642,13 +1645,13 @@ async function migrationPatch2BookSeries(ctx, offset = 0) {
   for (const bookSeries of allBookSeries) {
     if (bookSeries.series?.createdAt) {
       const dateString = bookSeries.series.createdAt.toISOString().replace('T', ' ').replace('Z', '')
-      bulkUpdateItems.push(`("${bookSeries.id}","${dateString}")`)
+      bulkUpdateItems.push(`(${d.stringLiteral(bookSeries.id)},${d.stringLiteral(dateString)})`)
     }
   }
 
   if (bulkUpdateItems.length) {
     Logger.info(`[dbMigration] Migration patch 2.3.3+ - patching ${bulkUpdateItems.length} bookSeries`)
-    await ctx.sequelize.query(`INSERT INTO bookSeries ('id','createdAt') VALUES ${bulkUpdateItems.join(',')} ON CONFLICT(id) DO UPDATE SET 'createdAt' = EXCLUDED.createdAt;`)
+    await ctx.sequelize.query(`INSERT INTO ${d.table('bookSeries')} (${d.ident('id')},${d.ident('createdAt')}) VALUES ${bulkUpdateItems.join(',')} ON CONFLICT(${d.ref('id')}) DO UPDATE SET ${d.ident('createdAt')} = EXCLUDED.${d.ref('createdAt')};`)
   }
 
   if (allBookSeries.length < 500) {

@@ -21,6 +21,7 @@ export default class PlayerHandler {
     this.failedProgressSyncs = 0
     this.lastSyncTime = 0
     this.listeningTimeSinceSync = 0
+    this.isClosingSession = false
 
     this.playInterval = null
   }
@@ -140,6 +141,7 @@ export default class PlayerHandler {
 
   playerStateChange(state) {
     console.log('[PlayerHandler] Player state change', state)
+    const wasPlaying = this.playerState === 'PLAYING'
     this.playerState = state
 
     if (this.playerState === 'PLAYING') {
@@ -147,6 +149,10 @@ export default class PlayerHandler {
       this.startPlayInterval()
     } else {
       this.stopPlayInterval()
+      // Flush progress when playback is paused so short listens are not lost
+      if (wasPlaying && state === 'PAUSED' && this.player && this.currentSessionId && !this.isClosingSession) {
+        this.sendProgressSync(this.player.getCurrentTime())
+      }
     }
 
     if (this.player) {
@@ -216,6 +222,7 @@ export default class PlayerHandler {
 
   prepareSession(session) {
     this.failedProgressSyncs = 0
+    this.isClosingSession = false
     this.startTime = this.startTimeOverride !== undefined ? this.startTimeOverride : session.currentTime
     this.setSessionId(session.id)
     this.displayTitle = session.displayTitle
@@ -239,6 +246,7 @@ export default class PlayerHandler {
 
   closePlayer() {
     console.log('[PlayerHandler] Close Player')
+    this.isClosingSession = true
     this.sendCloseSession()
     this.resetPlayer()
   }
@@ -264,7 +272,7 @@ export default class PlayerHandler {
   }
 
   /**
-   * First sync happens after 20 seconds
+   * First sync happens after 5 seconds
    * subsequent syncs happen every 10 seconds
    */
   startPlayInterval() {
@@ -279,7 +287,7 @@ export default class PlayerHandler {
       const exactTimeElapsed = (Date.now() - lastTick) / 1000
       lastTick = Date.now()
       this.listeningTimeSinceSync += exactTimeElapsed
-      const TimeToWaitBeforeSync = this.lastSyncTime > 0 ? 10 : 20
+      const TimeToWaitBeforeSync = this.lastSyncTime > 0 ? 10 : 5
       if (this.listeningTimeSinceSync >= TimeToWaitBeforeSync) {
         this.sendProgressSync(currentTime)
       }
@@ -290,8 +298,8 @@ export default class PlayerHandler {
     let syncData = null
     if (this.player) {
       const listeningTimeToAdd = Math.max(0, Math.floor(this.listeningTimeSinceSync))
-      // When opening player and quickly closing dont save progress
-      if (listeningTimeToAdd > 20) {
+      // Save progress even for short listens (at least 1 second listened)
+      if (listeningTimeToAdd > 0) {
         syncData = {
           timeListened: listeningTimeToAdd,
           currentTime: this.getCurrentTime()
@@ -306,6 +314,7 @@ export default class PlayerHandler {
   }
 
   sendProgressSync(currentTime) {
+    if (!this.currentSessionId) return
     const diffSinceLastSync = Math.abs(this.lastSyncTime - currentTime)
     if (diffSinceLastSync < 1) return
 

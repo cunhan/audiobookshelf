@@ -9,6 +9,7 @@ const dbMigration = require('./utils/migrations/dbMigration')
 const Auth = require('./Auth')
 
 const MigrationManager = require('./managers/MigrationManager')
+const { getSqlDialect } = require('./utils/queries/sqlDialect')
 
 class Database {
   constructor() {
@@ -35,6 +36,18 @@ class Database {
 
   get models() {
     return this.sequelize?.models || {}
+  }
+
+  /**
+   * Resolve the configured Sequelize dialect.
+   * SQLite remains the default; set DB_DIALECT=postgres or DATABASE_URL=postgres://... to use PostgreSQL.
+   * @returns {'sqlite'|'postgres'}
+   */
+  getDialect() {
+    const env = (process.env.DB_DIALECT || '').trim().toLowerCase()
+    if (env === 'postgres' || env === 'postgresql') return 'postgres'
+    if (!env && process.env.DATABASE_URL && /^postgres(?:ql)?:\/\//i.test(process.env.DATABASE_URL)) return 'postgres'
+    return 'sqlite'
   }
 
   /** @type {typeof import('./models/User')} */
@@ -167,6 +180,11 @@ class Database {
    * @returns {boolean}
    */
   async checkHasDb() {
+    if (this.getDialect() === 'postgres') {
+      if (!this.sequelize) return true // Checked after connect() in init()
+      const [rows] = await this.sequelize.query(`SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users') AS has_users`)
+      return Boolean(rows?.[0]?.has_users)
+    }
     if (!(await fs.pathExists(this.dbPath))) {
       Logger.info(`[Database] absdatabase.sqlite not found at ${this.dbPath}`)
       return false
@@ -181,11 +199,17 @@ class Database {
   async init(force = false) {
     this.dbPath = Path.join(global.ConfigPath, 'absdatabase.sqlite')
 
-    // First check if this is a new database
-    this.isNew = !(await this.checkHasDb()) || force
+    // First check if this is a new database (PG is checked after connect())
+    this.isNew = this.getDialect() === 'postgres' ? Boolean(force) : !(await this.checkHasDb()) || force
 
     if (!(await this.connect())) {
       throw new Error('Database connection failed')
+    }
+
+    if (this.getDialect() === 'postgres' && !force) {
+      const [rows] = await this.sequelize.query(`SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users') AS has_users`)
+      this.isNew = !rows?.[0]?.has_users
+      Logger.info(`[Database] PostgreSQL schema ${this.isNew ? 'is empty (new database)' : 'already contains Audiobookshelf tables'}`)
     }
 
     try {
@@ -205,8 +229,12 @@ class Database {
     await this.loadData()
 
     Logger.info(`[Database] running ANALYZE`)
-    await this.sequelize.query('ANALYZE')
-    Logger.info(`[Database] ANALYZE completed`)
+    try {
+      await this.sequelize.query('ANALYZE') // dialect-ok: valid on PG outside a transaction; failure handled below
+      Logger.info(`[Database] ANALYZE completed`)
+    } catch (error) {
+      Logger.warn(`[Database] ANALYZE failed`, error)
+    }
   }
 
   /**
@@ -229,13 +257,37 @@ class Database {
       benchmark = true
     }
 
-    this.sequelize = new Sequelize({
-      dialect: 'sqlite',
-      storage: this.dbPath,
+    const dialect = this.getDialect()
+    const options = {
+      dialect,
       logging: logging,
-      benchmark: benchmark,
-      transactionType: 'IMMEDIATE'
-    })
+      benchmark: benchmark
+    }
+    if (dialect === 'postgres') {
+      if (process.env.DATABASE_URL) {
+        // Sequelize v6 does not parse `url` inside the options object; parse it explicitly.
+        const parsed = new URL(process.env.DATABASE_URL)
+        options.host = parsed.hostname
+        options.port = Number(parsed.port || 5432)
+        options.database = decodeURIComponent(parsed.pathname.replace(/^\//, ''))
+        options.username = decodeURIComponent(parsed.username)
+        options.password = decodeURIComponent(parsed.password)
+        if (parsed.searchParams.get('sslmode') === 'require') {
+          options.dialectOptions = { ssl: { require: true, rejectUnauthorized: false } }
+        }
+      } else {
+        options.host = process.env.DB_HOST || 'localhost'
+        options.port = Number(process.env.DB_PORT || 5432)
+        options.database = process.env.DB_NAME || 'audiobookshelf'
+        options.username = process.env.DB_USER || 'postgres'
+        options.password = process.env.DB_PASSWORD || ''
+      }
+    } else {
+      options.storage = this.dbPath
+      options.transactionType = 'IMMEDIATE'
+    }
+
+    this.sequelize = new Sequelize(options)
 
     // Helper function
     this.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
@@ -243,32 +295,49 @@ class Database {
     try {
       await this.sequelize.authenticate()
 
-      // Set SQLite pragmas from environment variables
-      const allowedPragmas = [
-        { name: 'mmap_size', env: 'SQLITE_MMAP_SIZE' },
-        { name: 'cache_size', env: 'SQLITE_CACHE_SIZE' },
-        { name: 'temp_store', env: 'SQLITE_TEMP_STORE' }
-      ]
+      if (dialect === 'postgres') {
+        // SQLite PRAGMAs have no PG equivalent; use PG's unaccent extension for text search instead.
+        const pragmaEnvs = ['SQLITE_MMAP_SIZE', 'SQLITE_CACHE_SIZE', 'SQLITE_TEMP_STORE']
+        if (pragmaEnvs.some((env) => process.env[env] !== undefined)) {
+          Logger.info(`[Database] Ignoring SQLite PRAGMA environment variables on PostgreSQL`)
+        }
+        try {
+          await this.sequelize.query('CREATE EXTENSION IF NOT EXISTS unaccent')
+          this.supportsUnaccent = true
+          this.supportsUnicodeFoldings = true
+          Logger.info(`[Database] PostgreSQL unaccent extension enabled`)
+        } catch (error) {
+          Logger.warn(`[Database] Could not enable PostgreSQL unaccent extension; text search will not fold accents`, error)
+        }
+      } else {
+        // Set SQLite pragmas from environment variables
+        const d = getSqlDialect(dialect)
+        const allowedPragmas = [
+          { name: 'mmap_size', env: 'SQLITE_MMAP_SIZE' },
+          { name: 'cache_size', env: 'SQLITE_CACHE_SIZE' },
+          { name: 'temp_store', env: 'SQLITE_TEMP_STORE' }
+        ]
 
-      for (const pragma of allowedPragmas) {
-        const value = process.env[pragma.env]
-        if (value !== undefined) {
-          try {
-            Logger.info(`[Database] Running "PRAGMA ${pragma.name} = ${value}"`)
-            await this.sequelize.query(`PRAGMA ${pragma.name} = ${value}`)
-            const [result] = await this.sequelize.query(`PRAGMA ${pragma.name}`)
-            Logger.debug(`[Database] "PRAGMA ${pragma.name}" query result:`, result)
-          } catch (error) {
-            Logger.error(`[Database] Failed to set SQLite pragma ${pragma.name}`, error)
+        for (const pragmaSetting of allowedPragmas) {
+          const value = process.env[pragmaSetting.env]
+          if (value !== undefined) {
+            try {
+              Logger.info(`[Database] Running "PRAGMA ${pragmaSetting.name} = ${value}"`)
+              await this.sequelize.query(d.pragmaSet(pragmaSetting.name, value))
+              const [result] = await this.sequelize.query(d.pragmaGet(pragmaSetting.name))
+              Logger.debug(`[Database] "PRAGMA ${pragmaSetting.name}" query result:`, result)
+            } catch (error) {
+              Logger.error(`[Database] Failed to set SQLite pragma ${pragmaSetting.name}`, error)
+            }
           }
         }
-      }
 
-      if (process.env.NUSQLITE3_PATH) {
-        await this.loadExtension(process.env.NUSQLITE3_PATH)
-        Logger.info(`[Database] Db supports unaccent and unicode foldings`)
-        this.supportsUnaccent = true
-        this.supportsUnicodeFoldings = true
+        if (process.env.NUSQLITE3_PATH) {
+          await this.loadExtension(process.env.NUSQLITE3_PATH)
+          Logger.info(`[Database] Db supports unaccent and unicode foldings`)
+          this.supportsUnaccent = true
+          this.supportsUnicodeFoldings = true
+        }
       }
       Logger.info(`[Database] Db connection was successful`)
       return true
@@ -307,7 +376,7 @@ class Database {
    * Disconnect from db
    */
   async disconnect() {
-    Logger.info(`[Database] Disconnecting sqlite db`)
+    Logger.info(`[Database] Disconnecting ${this.getDialect()} db`)
     await this.sequelize.close()
   }
 
@@ -315,7 +384,7 @@ class Database {
    * Reconnect to db and init
    */
   async reconnect() {
-    Logger.info(`[Database] Reconnecting sqlite db`)
+    Logger.info(`[Database] Reconnecting ${this.getDialect()} db`)
     await this.init()
   }
 
@@ -782,16 +851,17 @@ class Database {
     }
 
     // Remove mediaProgresses with duplicate mediaItemId (remove the oldest updatedAt or if updatedAt is the same, remove arbitrary one)
-    const [duplicateMediaProgresses] = await this.sequelize.query(`SELECT mp1.id, mp1.mediaItemId
-FROM mediaProgresses mp1
+    const d = getSqlDialect(this.getDialect())
+    const [duplicateMediaProgresses] = await this.sequelize.query(`SELECT ${d.ref('mp1.id')}, ${d.ref('mp1.mediaItemId')}
+FROM ${d.table('mediaProgresses')} mp1
 WHERE EXISTS (
     SELECT 1
-    FROM mediaProgresses mp2
-    WHERE mp2.mediaItemId = mp1.mediaItemId
-    AND mp2.userId = mp1.userId
+    FROM ${d.table('mediaProgresses')} mp2
+    WHERE ${d.ref('mp2.mediaItemId')} = ${d.ref('mp1.mediaItemId')}
+    AND ${d.ref('mp2.userId')} = ${d.ref('mp1.userId')}
     AND (
-        mp2.updatedAt > mp1.updatedAt
-        OR (mp2.updatedAt = mp1.updatedAt AND mp2.id < mp1.id)
+        ${d.ref('mp2.updatedAt')} > ${d.ref('mp1.updatedAt')}
+        OR (${d.ref('mp2.updatedAt')} = ${d.ref('mp1.updatedAt')} AND ${d.ref('mp2.id')} < ${d.ref('mp1.id')})
     )
 )`)
     for (const duplicateMediaProgress of duplicateMediaProgresses) {
@@ -837,7 +907,7 @@ WHERE EXISTS (
   }
 
   async createTextSearchQuery(query) {
-    const textQuery = new this.TextSearchQuery(this.sequelize, this.supportsUnaccent, query)
+    const textQuery = new this.TextSearchQuery(this.sequelize, this.supportsUnaccent, query, getSqlDialect(this.getDialect()).isPostgres)
     await textQuery.init()
     return textQuery
   }
@@ -854,29 +924,37 @@ WHERE EXISTS (
     await this.addAuthorNamesTriggersIfNotExist()
   }
 
+  async triggerExists(triggerName) {
+    const d = getSqlDialect(this.getDialect())
+    const [[{ count }]] = await this.sequelize.query(d.triggerExistsSql(triggerName))
+    return Number(count) > 0
+  }
+
   async addTriggerIfNotExists(sourceTable, sourceColumn, sourceIdColumn, targetTable, targetColumn, targetIdColumn) {
     const action = `update_${targetTable}_${targetColumn}`
     const fromSource = sourceTable === 'books' ? '' : `_from_${sourceTable}_${sourceColumn}`
     const triggerName = this.convertToSnakeCase(`${action}${fromSource}`)
 
-    const [[{ count }]] = await this.sequelize.query(`SELECT COUNT(*) as count FROM sqlite_master WHERE type='trigger' AND name='${triggerName}'`)
-    if (count > 0) return // Trigger already exists
+    if (await this.triggerExists(triggerName)) return // Trigger already exists
 
     Logger.info(`[Database] Adding trigger ${triggerName}`)
 
-    await this.sequelize.query(`
-      CREATE TRIGGER ${triggerName}
-        AFTER UPDATE OF ${sourceColumn} ON ${sourceTable}
-        FOR EACH ROW
-        BEGIN
-          UPDATE ${targetTable}
-            SET ${targetColumn} = NEW.${sourceColumn}
-          WHERE ${targetTable}.${targetIdColumn} = NEW.${sourceIdColumn};
-        END;
-    `)
+    const d = getSqlDialect(this.getDialect())
+    const body = `UPDATE ${d.table(targetTable)}
+  SET ${d.ref(targetColumn)} = NEW.${d.ref(sourceColumn)}
+  WHERE ${d.ref(`${targetTable}.${targetIdColumn}`)} = NEW.${d.ref(sourceIdColumn)};`
+    const statements = d.createTriggerDdl({
+      triggerName,
+      event: `UPDATE OF ${d.ref(sourceColumn)} ON ${d.table(sourceTable)}`,
+      body
+    })
+    for (const sql of statements) {
+      await this.sequelize.query(sql)
+    }
   }
 
   async addAuthorNamesTriggersIfNotExist() {
+    const d = getSqlDialect(this.getDialect())
     const libraryItems = 'libraryItems'
     const bookAuthors = 'bookAuthors'
     const authors = 'authors'
@@ -884,59 +962,63 @@ WHERE EXISTS (
       { name: 'authorNamesFirstLast', source: `${authors}.name`, spec: { type: Sequelize.STRING, allowNull: true } },
       { name: 'authorNamesLastFirst', source: `${authors}.lastFirst`, spec: { type: Sequelize.STRING, allowNull: true } }
     ]
-    const authorsSort = `${bookAuthors}.createdAt ASC`
-    const columnNames = columns.map((column) => column.name).join(', ')
-    const columnSourcesExpression = columns.map((column) => `GROUP_CONCAT(${column.source}, ', ' ORDER BY ${authorsSort})`).join(', ')
-    const authorsJoin = `${authors} JOIN ${bookAuthors} ON ${authors}.id = ${bookAuthors}.authorId`
+    const authorsSort = `${d.ref(`${bookAuthors}.createdAt`)} ASC`
+    const columnNames = columns.map((column) => d.ref(column.name)).join(', ')
+    const columnSourcesExpression = columns.map((column) => d.groupConcatOrdered(d.ref(column.source), authorsSort)).join(', ')
+    const authorsJoin = `${d.table(authors)} JOIN ${d.table(bookAuthors)} ON ${d.ref(`${authors}.id`)} = ${d.ref(`${bookAuthors}.authorId`)}`
+    const libraryItemsQ = d.table(libraryItems)
+    const bookAuthorsQ = d.table(bookAuthors)
+    const authorsQ = d.table(authors)
 
     const addBookAuthorsTriggerIfNotExists = async (action) => {
       const modifiedRecord = action === 'delete' ? 'OLD' : 'NEW'
       const triggerName = this.convertToSnakeCase(`update_${libraryItems}_authorNames_on_${bookAuthors}_${action}`)
+      if (await this.triggerExists(triggerName)) return // Trigger already exists
+
       const authorNamesSubQuery = `
         SELECT ${columnSourcesExpression}
         FROM ${authorsJoin}
-        WHERE ${bookAuthors}.bookId = ${modifiedRecord}.bookId
+        WHERE ${d.ref(`${bookAuthors}.bookId`)} = ${modifiedRecord}.${d.ref('bookId')}
       `
-      const [[{ count }]] = await this.sequelize.query(`SELECT COUNT(*) as count FROM sqlite_master WHERE type='trigger' AND name='${triggerName}'`)
-      if (count > 0) return // Trigger already exists
 
       Logger.info(`[Database] Adding trigger ${triggerName}`)
 
-      await this.sequelize.query(`
-        CREATE TRIGGER ${triggerName}
-          AFTER ${action} ON ${bookAuthors}
-          FOR EACH ROW
-          BEGIN
-            UPDATE ${libraryItems}
-              SET (${columnNames}) = (${authorNamesSubQuery})
-            WHERE mediaId = ${modifiedRecord}.bookId;
-          END;
-      `)
+      const body = `UPDATE ${libraryItemsQ}
+  SET (${columnNames}) = (${authorNamesSubQuery})
+  WHERE ${d.ref('mediaId')} = ${modifiedRecord}.${d.ref('bookId')};`
+      const statements = d.createTriggerDdl({
+        triggerName,
+        event: `${action.toUpperCase()} ON ${bookAuthorsQ}`,
+        body
+      })
+      for (const sql of statements) {
+        await this.sequelize.query(sql)
+      }
     }
 
     const addAuthorsUpdateTriggerIfNotExists = async () => {
       const triggerName = this.convertToSnakeCase(`update_${libraryItems}_authorNames_on_authors_update`)
+      if (await this.triggerExists(triggerName)) return // Trigger already exists
+
       const authorNamesSubQuery = `
         SELECT ${columnSourcesExpression}
         FROM ${authorsJoin}
-        WHERE ${bookAuthors}.bookId = ${libraryItems}.mediaId
+        WHERE ${d.ref(`${bookAuthors}.bookId`)} = ${d.ref(`${libraryItems}.mediaId`)}
       `
-
-      const [[{ count }]] = await this.sequelize.query(`SELECT COUNT(*) as count FROM sqlite_master WHERE type='trigger' AND name='${triggerName}'`)
-      if (count > 0) return // Trigger already exists
 
       Logger.info(`[Database] Adding trigger ${triggerName}`)
 
-      await this.sequelize.query(`
-        CREATE TRIGGER ${triggerName}
-          AFTER UPDATE OF name ON ${authors}
-          FOR EACH ROW
-          BEGIN
-            UPDATE ${libraryItems}
-              SET (${columnNames}) = (${authorNamesSubQuery})
-            WHERE mediaId IN (SELECT bookId FROM ${bookAuthors} WHERE authorId = NEW.id);
-        END;
-      `)
+      const body = `UPDATE ${libraryItemsQ}
+  SET (${columnNames}) = (${authorNamesSubQuery})
+  WHERE ${d.ref('mediaId')} IN (SELECT ${d.ref('bookId')} FROM ${bookAuthorsQ} WHERE ${d.ref('authorId')} = NEW.${d.ref('id')});`
+      const statements = d.createTriggerDdl({
+        triggerName,
+        event: `UPDATE OF ${d.ref('name')} ON ${authorsQ}`,
+        body
+      })
+      for (const sql of statements) {
+        await this.sequelize.query(sql)
+      }
     }
 
     await addBookAuthorsTriggerIfNotExists('insert')
@@ -949,10 +1031,11 @@ WHERE EXISTS (
   }
 
   TextSearchQuery = class {
-    constructor(sequelize, supportsUnaccent, query) {
+    constructor(sequelize, supportsUnaccent, query, isPostgres = false) {
       this.sequelize = sequelize
       this.supportsUnaccent = supportsUnaccent
       this.query = query
+      this.isPostgres = isPostgres
       this.hasAccents = false
     }
 
@@ -989,9 +1072,10 @@ WHERE EXISTS (
      */
     matchExpression(column) {
       const pattern = this.sequelize.escape(`%${this.query}%`)
-      if (!this.supportsUnaccent) return `${column} LIKE ${pattern}`
+      const op = this.isPostgres ? 'ILIKE' : 'LIKE'
+      if (!this.supportsUnaccent) return `${column} ${op} ${pattern}`
       const normalizedColumn = this.hasAccents ? column : this.normalize(column)
-      return `${normalizedColumn} LIKE ${pattern}`
+      return `${normalizedColumn} ${op} ${pattern}`
     }
   }
 }

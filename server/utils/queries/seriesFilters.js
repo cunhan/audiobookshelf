@@ -2,6 +2,7 @@ const Sequelize = require('sequelize')
 const Logger = require('../../Logger')
 const Database = require('../../Database')
 const libraryItemsBookFilters = require('./libraryItemsBookFilters')
+const { getSqlDialect } = require('./sqlDialect')
 
 module.exports = {
   decode(text) {
@@ -22,6 +23,7 @@ module.exports = {
    * @returns {Promise<{ series:object[], count:number }>}
    */
   async getFilteredSeries(library, user, filterBy, sortBy, sortDesc, include, limit, offset) {
+    const d = getSqlDialect()
     let filterValue = null
     let filterGroup = null
     if (filterBy) {
@@ -48,9 +50,17 @@ module.exports = {
 
     // Handle library setting to hide single book series
     // TODO: Merge with existing query
+    const books = `${d.table('books')} b`
+    const bookSeries = `${d.table('bookSeries')} bs`
+    const mediaProgresses = `${d.table('mediaProgresses')} mp`
+    const bookSeriesCondition = `${d.ref('bs.seriesId')} = ${d.ref('series.id')} AND ${d.ref('bs.bookId')} = ${d.ref('b.id')}`
+    const bookSeriesFrom = `${books}, ${bookSeries} WHERE ${bookSeriesCondition}`
+    const boolFalse = d.bool(0)
+    const boolTrue = d.bool(1)
+
     if (library.settings.hideSingleBookSeries) {
       seriesWhere.push(
-        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id)`), {
+        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM ${bookSeriesFrom})`), {
           [Sequelize.Op.gt]: 1
         })
       )
@@ -60,31 +70,36 @@ module.exports = {
     // TODO: Simplify and break-out
     let attrQuery = null
     if (['genres', 'tags', 'narrators'].includes(filterGroup)) {
-      attrQuery = `SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id AND (SELECT count(*) FROM json_each(b.${filterGroup}) WHERE json_valid(b.${filterGroup}) AND json_each.value = :filterValue) > 0`
+      const groupColumn = d.ref(`b.${filterGroup}`)
+      const groupFilter = d.jsonValueCountSubquery(groupColumn, `${d.jsonEachValue()} = :filterValue`)
+      attrQuery = `SELECT count(*) FROM ${bookSeriesFrom} AND ${groupFilter} > 0`
       userPermissionBookWhere.replacements.filterValue = filterValue
     } else if (filterGroup === 'authors') {
-      attrQuery = 'SELECT count(*) FROM books b, bookSeries bs, bookAuthors ba WHERE bs.seriesId = series.id AND bs.bookId = b.id AND ba.bookId = b.id AND ba.authorId = :filterValue'
+      attrQuery = `SELECT count(*) FROM ${books}, ${bookSeries}, ${d.table('bookAuthors')} ba WHERE ${d.ref('ba.bookId')} = ${d.ref('b.id')} AND ${bookSeriesCondition} AND ${d.ref('ba.authorId')} = :filterValue`
       userPermissionBookWhere.replacements.filterValue = filterValue
     } else if (filterGroup === 'publishers') {
-      attrQuery = 'SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id AND b.publisher = :filterValue'
+      attrQuery = `SELECT count(*) FROM ${bookSeriesFrom} AND ${d.ref('b.publisher')} = :filterValue`
       userPermissionBookWhere.replacements.filterValue = filterValue
     } else if (filterGroup === 'languages') {
-      attrQuery = 'SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id AND b.language = :filterValue'
+      attrQuery = `SELECT count(*) FROM ${bookSeriesFrom} AND ${d.ref('b.language')} = :filterValue`
       userPermissionBookWhere.replacements.filterValue = filterValue
     } else if (filterGroup === 'progress') {
+      // PG does not allow a LEFT JOIN ON clause to reference a comma-separated table;
+      // explicit JOIN chain is semantically identical on SQLite.
+      const progressJoin = `${books} JOIN ${bookSeries} ON ${d.ref('bs.bookId')} = ${d.ref('b.id')} LEFT OUTER JOIN ${mediaProgresses} ON ${d.ref('mp.mediaItemId')} = ${d.ref('b.id')} AND ${d.ref('mp.userId')} = :userId WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')}`
       if (filterValue === 'not-finished') {
-        attrQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seriesId = series.id AND bs.bookId = b.id AND (mp.isFinished IS NULL OR mp.isFinished = 0)'
+        attrQuery = `SELECT count(*) FROM ${progressJoin} AND (${d.ref('mp.isFinished')} IS NULL OR ${d.ref('mp.isFinished')} = ${boolFalse})`
         userPermissionBookWhere.replacements.userId = user.id
       } else if (filterValue === 'finished') {
-        const progQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seriesId = series.id AND bs.bookId = b.id AND (mp.isFinished IS NULL OR mp.isFinished = 0)'
+        const progQuery = `SELECT count(*) FROM ${progressJoin} AND (${d.ref('mp.isFinished')} IS NULL OR ${d.ref('mp.isFinished')} = ${boolFalse})`
         seriesWhere.push(Sequelize.where(Sequelize.literal(`(${progQuery})`), 0))
         userPermissionBookWhere.replacements.userId = user.id
       } else if (filterValue === 'not-started') {
-        const progQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seriesId = series.id AND bs.bookId = b.id AND (mp.isFinished = 1 OR mp.currentTime > 0)'
+        const progQuery = `SELECT count(*) FROM ${progressJoin} AND (${d.ref('mp.isFinished')} = ${boolTrue} OR ${d.ref('mp.currentTime')} > 0)`
         seriesWhere.push(Sequelize.where(Sequelize.literal(`(${progQuery})`), 0))
         userPermissionBookWhere.replacements.userId = user.id
       } else if (filterValue === 'in-progress') {
-        attrQuery = 'SELECT count(*) FROM books b, bookSeries bs LEFT OUTER JOIN mediaProgresses mp ON mp.mediaItemId = b.id AND mp.userId = :userId WHERE bs.seriesId = series.id AND bs.bookId = b.id AND (mp.currentTime > 0 OR mp.ebookProgress > 0) AND mp.isFinished = 0'
+        attrQuery = `SELECT count(*) FROM ${progressJoin} AND (${d.ref('mp.currentTime')} > 0 OR ${d.ref('mp.ebookProgress')} > 0) AND ${d.ref('mp.isFinished')} = ${boolFalse}`
         userPermissionBookWhere.replacements.userId = user.id
       }
     }
@@ -92,16 +107,17 @@ module.exports = {
     // Handle user permissions to only include series with at least 1 book
     // TODO: Simplify to a single query
     if (userPermissionBookWhere.bookWhere.length) {
-      if (!attrQuery) attrQuery = 'SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id'
+      if (!attrQuery) attrQuery = `SELECT count(*) FROM ${bookSeriesFrom}`
 
       if (!user.canAccessExplicitContent) {
-        attrQuery += ' AND b.explicit = 0'
+        attrQuery += ` AND ${d.ref('b.explicit')} = ${boolFalse}`
       }
       if (!user.permissions?.accessAllTags && user.permissions?.itemTagsSelected?.length) {
+        const tagCountExpr = d.jsonValueCountSubquery(d.ref('tags'), `${d.jsonEachValue()} IN (:userTagsSelected)`)
         if (user.permissions.selectedTagsNotAccessible) {
-          attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'
+          attrQuery += ` AND ${tagCountExpr} = 0`
         } else {
-          attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'
+          attrQuery += ` AND ${tagCountExpr} > 0`
         }
       }
     }
@@ -122,24 +138,24 @@ module.exports = {
     // Handle sort order
     const dir = sortDesc ? 'DESC' : 'ASC'
     if (sortBy === 'numBooks') {
-      seriesAttributes.include.push([Sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 'numBooks'])
+      seriesAttributes.include.push([Sequelize.literal(`(SELECT count(*) FROM ${d.table('bookSeries')} bs WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')})`), 'numBooks'])
       order.push(['numBooks', dir])
     } else if (sortBy === 'addedAt') {
       order.push(['createdAt', dir])
     } else if (sortBy === 'name') {
       if (global.ServerSettings.sortingIgnorePrefix) {
-        order.push([Sequelize.literal('nameIgnorePrefix COLLATE NOCASE'), dir])
+        order.push([Sequelize.literal(d.nocase('nameIgnorePrefix')), dir])
       } else {
-        order.push([Sequelize.literal('`series`.`name` COLLATE NOCASE'), dir])
+        order.push([Sequelize.literal(d.nocase(d.ref('series.name', { quoteSqlite: true }))), dir])
       }
     } else if (sortBy === 'totalDuration') {
-      seriesAttributes.include.push([Sequelize.literal('(SELECT SUM(b.duration) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND b.id = bs.bookId)'), 'totalDuration'])
+      seriesAttributes.include.push([Sequelize.literal(`(SELECT SUM(${d.ref('b.duration')}) FROM ${bookSeriesFrom})`), 'totalDuration'])
       order.push(['totalDuration', dir])
     } else if (sortBy === 'lastBookAdded') {
-      seriesAttributes.include.push([Sequelize.literal('(SELECT MAX(b.createdAt) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND b.id = bs.bookId)'), 'mostRecentBookAdded'])
+      seriesAttributes.include.push([Sequelize.literal(`(SELECT MAX(${d.ref('b.createdAt')}) FROM ${bookSeriesFrom})`), 'mostRecentBookAdded'])
       order.push(['mostRecentBookAdded', dir])
     } else if (sortBy === 'lastBookUpdated') {
-      seriesAttributes.include.push([Sequelize.literal('(SELECT MAX(b.updatedAt) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND b.id = bs.bookId)'), 'mostRecentBookUpdated'])
+      seriesAttributes.include.push([Sequelize.literal(`(SELECT MAX(${d.ref('b.updatedAt')}) FROM ${bookSeriesFrom})`), 'mostRecentBookUpdated'])
       order.push(['mostRecentBookUpdated', dir])
     } else if (sortBy === 'random') {
       order.push(Database.sequelize.random())

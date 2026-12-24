@@ -1,0 +1,15 @@
+{
+  "name": "abs-sql-dialect-suite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read-only SQL dialect consistency suite for Audiobookshelf SQLite -> PostgreSQL assessment",
+  "scripts": {
+    "test": "node run.js",
+    "static": "node run.js --mode static"
+  },
+  "dependencies": {
+    "pg": "^8.13.1",
+    "sequelize": "^6.37.5",
+    "sqlite3": "^5.1.7"
+  }
+}

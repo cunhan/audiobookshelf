@@ -6,6 +6,7 @@ const Logger = require('../Logger')
 const SocketAuthority = require('../SocketAuthority')
 const { isNullOrNaN } = require('../utils')
 const TokenManager = require('../auth/TokenManager')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 
 class UserCache {
   constructor() {
@@ -446,7 +447,7 @@ class User extends Model {
     if (cachedUser) return cachedUser
 
     const user = await this.findOne({
-      where: sequelize.where(sequelize.literal(`extraData->>"authOpenIDSub"`), sub),
+      where: sequelize.where(sequelize.literal(getSqlDialect().jsonArrowText('extraData', 'authOpenIDSub')), sub),
       include: this.sequelize.models.mediaProgress
     })
 

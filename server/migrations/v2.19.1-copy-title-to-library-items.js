@@ -1,4 +1,5 @@
 const util = require('util')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 
 /**
  * @typedef MigrationContext
@@ -28,12 +29,12 @@ async function up({ context: { queryInterface, logger } }) {
   await addColumn(queryInterface, logger, 'libraryItems', 'title', { type: queryInterface.sequelize.Sequelize.STRING, allowNull: true })
   await copyColumn(queryInterface, logger, 'books', 'title', 'id', 'libraryItems', 'title', 'mediaId')
   await addTrigger(queryInterface, logger, 'books', 'title', 'id', 'libraryItems', 'title', 'mediaId')
-  await addIndex(queryInterface, logger, 'libraryItems', ['libraryId', 'mediaType', { name: 'title', collate: 'NOCASE' }])
+  await addIndex(queryInterface, logger, 'libraryItems', ['libraryId', 'mediaType', titleIndexColumn('title')])
 
   await addColumn(queryInterface, logger, 'libraryItems', 'titleIgnorePrefix', { type: queryInterface.sequelize.Sequelize.STRING, allowNull: true })
   await copyColumn(queryInterface, logger, 'books', 'titleIgnorePrefix', 'id', 'libraryItems', 'titleIgnorePrefix', 'mediaId')
   await addTrigger(queryInterface, logger, 'books', 'titleIgnorePrefix', 'id', 'libraryItems', 'titleIgnorePrefix', 'mediaId')
-  await addIndex(queryInterface, logger, 'libraryItems', ['libraryId', 'mediaType', { name: 'titleIgnorePrefix', collate: 'NOCASE' }])
+  await addIndex(queryInterface, logger, 'libraryItems', ['libraryId', 'mediaType', titleIndexColumn('titleIgnorePrefix')])
 
   await addIndex(queryInterface, logger, 'libraryItems', ['libraryId', 'mediaType', 'createdAt'])
 
@@ -52,11 +53,11 @@ async function down({ context: { queryInterface, logger } }) {
   logger.info(`${loggerPrefix} DOWNGRADE BEGIN: ${migrationName}`)
 
   await removeIndex(queryInterface, logger, 'libraryItems', ['libraryId', 'mediaType', 'title'])
-  await removeTrigger(queryInterface, logger, 'libraryItems', 'title')
+  await removeTrigger(queryInterface, logger, 'books', 'libraryItems', 'title')
   await removeColumn(queryInterface, logger, 'libraryItems', 'title')
 
   await removeIndex(queryInterface, logger, 'libraryItems', ['libraryId', 'mediaType', 'titleIgnorePrefix'])
-  await removeTrigger(queryInterface, logger, 'libraryItems', 'titleIgnorePrefix')
+  await removeTrigger(queryInterface, logger, 'books', 'libraryItems', 'titleIgnorePrefix')
   await removeColumn(queryInterface, logger, 'libraryItems', 'titleIgnorePrefix')
 
   await removeIndex(queryInterface, logger, 'libraryItems', ['libraryId', 'mediaType', 'createdAt'])
@@ -121,40 +122,50 @@ async function removeColumn(queryInterface, logger, table, column) {
 }
 
 async function copyColumn(queryInterface, logger, sourceTable, sourceColumn, sourceIdColumn, targetTable, targetColumn, targetIdColumn) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} copying column "${sourceColumn}" from table "${sourceTable}" to table "${targetTable}"`)
   await queryInterface.sequelize.query(`
-    UPDATE ${targetTable}
-    SET ${targetColumn} = ${sourceTable}.${sourceColumn}
-    FROM ${sourceTable}
-    WHERE ${targetTable}.${targetIdColumn} = ${sourceTable}.${sourceIdColumn}
+    UPDATE ${d.table(targetTable)}
+    SET ${d.ref(targetColumn)} = ${d.ref(`${sourceTable}.${sourceColumn}`)}
+    FROM ${d.table(sourceTable)}
+    WHERE ${d.ref(`${targetTable}.${targetIdColumn}`)} = ${d.ref(`${sourceTable}.${sourceIdColumn}`)}
   `)
   logger.info(`${loggerPrefix} copied column "${sourceColumn}" from table "${sourceTable}" to table "${targetTable}"`)
 }
 
 async function addTrigger(queryInterface, logger, sourceTable, sourceColumn, sourceIdColumn, targetTable, targetColumn, targetIdColumn) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} adding trigger to update ${targetTable}.${targetColumn} when ${sourceTable}.${sourceColumn} is updated`)
   const triggerName = convertToSnakeCase(`update_${targetTable}_${targetColumn}`)
 
-  await queryInterface.sequelize.query(`DROP TRIGGER IF EXISTS ${triggerName}`)
-
-  await queryInterface.sequelize.query(`
-    CREATE TRIGGER ${triggerName}
-      AFTER UPDATE OF ${sourceColumn} ON ${sourceTable}
-      FOR EACH ROW
-      BEGIN
-        UPDATE ${targetTable}
-          SET ${targetColumn} = NEW.${sourceColumn}
-        WHERE ${targetTable}.${targetIdColumn} = NEW.${sourceIdColumn};
-      END;
-  `)
+  await queryInterface.sequelize.query(d.dropTriggerSql(triggerName, sourceTable))
+  const body = `UPDATE ${d.table(targetTable)}
+  SET ${d.ref(targetColumn)} = NEW.${d.ref(sourceColumn)}
+  WHERE ${d.ref(`${targetTable}.${targetIdColumn}`)} = NEW.${d.ref(sourceIdColumn)};`
+  const statements = d.createTriggerDdl({
+    triggerName,
+    event: `UPDATE OF ${d.ref(sourceColumn)} ON ${d.table(sourceTable)}`,
+    body
+  })
+  for (const sql of statements) {
+    await queryInterface.sequelize.query(sql)
+  }
   logger.info(`${loggerPrefix} added trigger to update ${targetTable}.${targetColumn} when ${sourceTable}.${sourceColumn} is updated`)
 }
 
-async function removeTrigger(queryInterface, logger, targetTable, targetColumn) {
+async function removeTrigger(queryInterface, logger, sourceTable, targetTable, targetColumn) {
+  const d = getSqlDialect()
   logger.info(`${loggerPrefix} removing trigger to update ${targetTable}.${targetColumn}`)
   const triggerName = convertToSnakeCase(`update_${targetTable}_${targetColumn}`)
-  await queryInterface.sequelize.query(`DROP TRIGGER IF EXISTS ${triggerName}`)
+  await queryInterface.sequelize.query(d.dropTriggerSql(triggerName, sourceTable))
   logger.info(`${loggerPrefix} removed trigger to update ${targetTable}.${targetColumn}`)
+}
+
+/**
+ * NOCASE collation only exists on SQLite; on PostgreSQL fall back to a plain column index.
+ */
+function titleIndexColumn(name) {
+  return getSqlDialect().isPostgres ? name : { name, collate: 'NOCASE' }
 }
 
 function convertToSnakeCase(str) {

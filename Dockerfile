@@ -46,11 +46,17 @@ FROM node:20-alpine
 ARG NUSQLITE3_DIR
 ARG NUSQLITE3_PATH
 
-# Install only runtime dependencies
+# Install only runtime dependencies.
+# postgresql18-client provides pg_dump for MigrationManager's pre-migration
+# PostgreSQL backup. pg_dump must be at least the server's major version
+# (v3.23 ships 18.x); an older client cannot dump a newer server.
 RUN apk add --no-cache --update \
   tzdata \
   ffmpeg \
-  tini
+  tini \
+  postgresql18-client \
+  && echo "pg_dump version: $(pg_dump --version)" \
+  && pg_dump --version | grep -qE '^pg_dump \(PostgreSQL\) 18\.'
 
 WORKDIR /app
 

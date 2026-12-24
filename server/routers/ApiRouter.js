@@ -5,6 +5,7 @@ const sequelize = require('sequelize')
 const Logger = require('../Logger')
 const Database = require('../Database')
 const SocketAuthority = require('../SocketAuthority')
+const { getSqlDialect } = require('../utils/queries/sqlDialect')
 
 const fs = require('../libs/fsExtra')
 const date = require('../libs/dateAndTime')
@@ -407,6 +408,7 @@ class ApiRouter {
     if (!seriesIds?.length) return
 
     const transaction = await Database.sequelize.transaction()
+    const d = getSqlDialect()
     try {
       const seriesToRemove = (
         await Database.seriesModel.findAll({
@@ -414,7 +416,7 @@ class ApiRouter {
             {
               id: seriesIds
             },
-            sequelize.where(sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 0)
+            sequelize.where(sequelize.literal(`(SELECT count(*) FROM ${d.table('bookSeries')} bs WHERE ${d.ref('bs.seriesId')} = ${d.ref('series.id')})`), 0)
           ],
           attributes: ['id', 'name', 'libraryId'],
           include: {
@@ -465,6 +467,7 @@ class ApiRouter {
     if (!authorIds?.length) return
 
     const transaction = await Database.sequelize.transaction()
+    const d = getSqlDialect()
     try {
       // Select authors with locking to prevent concurrent updates
       const bookAuthorsToRemove = (
@@ -482,7 +485,7 @@ class ApiRouter {
                 [sequelize.Op.or]: [null, '']
               }
             },
-            sequelize.where(sequelize.literal('(SELECT count(*) FROM bookAuthors ba WHERE ba.authorId = author.id)'), 0)
+            sequelize.where(sequelize.literal(`(SELECT count(*) FROM ${d.table('bookAuthors')} ba WHERE ${d.ref('ba.authorId')} = ${d.ref('author.id')})`), 0)
           ],
           attributes: ['id', 'name', 'libraryId'],
           raw: true,
