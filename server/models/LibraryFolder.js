@@ -21,6 +21,8 @@ class LibraryFolder extends Model {
    * @param {import('../Database').sequelize} sequelize
    */
   static init(sequelize) {
+    const isPostgres = sequelize.getDialect() === 'postgres'
+
     super.init(
       {
         id: {
@@ -28,7 +30,7 @@ class LibraryFolder extends Model {
           defaultValue: DataTypes.UUIDV4,
           primaryKey: true
         },
-        path: DataTypes.STRING
+        path: isPostgres ? DataTypes.TEXT : DataTypes.STRING
       },
       {
         sequelize,

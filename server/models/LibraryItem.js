@@ -673,7 +673,8 @@ class LibraryItem extends Model {
           primaryKey: true
         },
         ino: DataTypes.STRING,
-        path: DataTypes.STRING,
+        // Filesystem paths can exceed 255 chars; PG enforces VARCHAR lengths (SQLite does not).
+        path: isPostgres ? DataTypes.TEXT : DataTypes.STRING,
         relPath: DataTypes.STRING,
         mediaId: DataTypes.UUID,
         mediaType: DataTypes.STRING,
