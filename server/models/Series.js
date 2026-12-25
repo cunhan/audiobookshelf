@@ -1,7 +1,7 @@
 const { DataTypes, Model, where, fn, col, literal } = require('sequelize')
 
 const { getTitlePrefixAtEnd, getTitleIgnorePrefix } = require('../utils/index')
-const { getSqlDialect } = require('../utils/queries/sqlDialect')
+const { getSqlDialect, nocaseIndexField } = require('../utils/queries/sqlDialect')
 
 class Series extends Model {
   constructor(values, options) {
@@ -88,6 +88,8 @@ class Series extends Model {
    * @param {import('../Database').sequelize} sequelize
    */
   static init(sequelize) {
+    const isPostgres = sequelize.getDialect() === 'postgres'
+
     super.init(
       {
         id: {
@@ -105,10 +107,7 @@ class Series extends Model {
         indexes: [
           {
             fields: [
-              {
-                name: 'name',
-                collate: 'NOCASE'
-              }
+              nocaseIndexField('name', isPostgres)
             ]
           },
           // {

@@ -316,4 +316,13 @@ function getSqlDialect(dialectOverride = null) {
   return createSqlDialect(dialectOverride || detectDialect())
 }
 
-module.exports = { createSqlDialect, getSqlDialect, detectDialect }
+/**
+ * Model index field for columns SQLite indexes with COLLATE NOCASE.
+ * PostgreSQL has no NOCASE collation, so `sync()` must emit a plain field;
+ * case-insensitive matching/ordering is handled at query time via LOWER().
+ */
+function nocaseIndexField(name, isPostgres) {
+  return isPostgres ? { name } : { name, collate: 'NOCASE' }
+}
+
+module.exports = { createSqlDialect, getSqlDialect, detectDialect, nocaseIndexField }

@@ -1,5 +1,6 @@
 const { DataTypes, Model, where, fn, col } = require('sequelize')
 const parseNameString = require('../utils/parsers/parseNameString')
+const { nocaseIndexField } = require('../utils/queries/sqlDialect')
 
 class Author extends Model {
   constructor(values, options) {
@@ -128,6 +129,8 @@ class Author extends Model {
    * @param {import('../Database').sequelize} sequelize
    */
   static init(sequelize) {
+    const isPostgres = sequelize.getDialect() === 'postgres'
+
     super.init(
       {
         id: {
@@ -147,10 +150,7 @@ class Author extends Model {
         indexes: [
           {
             fields: [
-              {
-                name: 'name',
-                collate: 'NOCASE'
-              }
+              nocaseIndexField('name', isPostgres)
             ]
           },
           // {

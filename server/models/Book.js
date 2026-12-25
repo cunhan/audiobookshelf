@@ -4,6 +4,7 @@ const { getTitlePrefixAtEnd, getTitleIgnorePrefix } = require('../utils')
 const parseNameString = require('../utils/parsers/parseNameString')
 const htmlSanitizer = require('../utils/htmlSanitizer')
 const libraryItemsBookFilters = require('../utils/queries/libraryItemsBookFilters')
+const { nocaseIndexField } = require('../utils/queries/sqlDialect')
 
 /**
  * @typedef EBookFileObject
@@ -137,6 +138,8 @@ class Book extends Model {
    * @param {import('../Database').sequelize} sequelize
    */
   static init(sequelize) {
+    const isPostgres = sequelize.getDialect() === 'postgres'
+
     super.init(
       {
         id: {
@@ -172,10 +175,7 @@ class Book extends Model {
         indexes: [
           {
             fields: [
-              {
-                name: 'title',
-                collate: 'NOCASE'
-              }
+              nocaseIndexField('title', isPostgres)
             ]
           },
           // {

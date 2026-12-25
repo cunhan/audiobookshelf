@@ -4,6 +4,7 @@ const fsExtra = require('../libs/fsExtra')
 const Logger = require('../Logger')
 const libraryFilters = require('../utils/queries/libraryFilters')
 const { filePathToPOSIX, getFileTimestampsWithIno } = require('../utils/fileUtils')
+const { nocaseIndexField } = require('../utils/queries/sqlDialect')
 const LibraryFile = require('../objects/files/LibraryFile')
 const Book = require('./Book')
 const Podcast = require('./Podcast')
@@ -662,6 +663,8 @@ class LibraryItem extends Model {
    * @param {import('../Database').sequelize} sequelize
    */
   static init(sequelize) {
+    const isPostgres = sequelize.getDialect() === 'postgres'
+
     super.init(
       {
         id: {
@@ -710,16 +713,16 @@ class LibraryItem extends Model {
             fields: ['libraryId', 'mediaType', 'createdAt']
           },
           {
-            fields: ['libraryId', 'mediaType', { name: 'title', collate: 'NOCASE' }]
+            fields: ['libraryId', 'mediaType', nocaseIndexField('title', isPostgres)]
           },
           {
-            fields: ['libraryId', 'mediaType', { name: 'titleIgnorePrefix', collate: 'NOCASE' }]
+            fields: ['libraryId', 'mediaType', nocaseIndexField('titleIgnorePrefix', isPostgres)]
           },
           {
-            fields: ['libraryId', 'mediaType', { name: 'authorNamesFirstLast', collate: 'NOCASE' }]
+            fields: ['libraryId', 'mediaType', nocaseIndexField('authorNamesFirstLast', isPostgres)]
           },
           {
-            fields: ['libraryId', 'mediaType', { name: 'authorNamesLastFirst', collate: 'NOCASE' }]
+            fields: ['libraryId', 'mediaType', nocaseIndexField('authorNamesLastFirst', isPostgres)]
           },
           {
             fields: ['libraryId', 'mediaId', 'mediaType']
